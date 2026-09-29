@@ -1,0 +1,30 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# 자동 생성되는 캐시와 빌드 결과
+.gradle/
+.kotlin/
+build/
+
+# IDE 개인 설정
+.idea/
+
+# Firebase 앱 설정: 팀원에게 별도로 전달
+google-services.json
+
+# 비밀 설정을 별도로 보관하는 폴더
+secrets/
+.env

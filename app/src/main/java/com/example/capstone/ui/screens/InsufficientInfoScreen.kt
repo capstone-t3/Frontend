@@ -1,0 +1,67 @@
+package com.example.capstone.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.capstone.ui.components.AppHeader
+import com.example.capstone.ui.components.PrimaryButton
+import com.example.capstone.ui.components.ScreenLayout
+import com.example.capstone.ui.components.SecondaryButton
+import com.example.capstone.ui.theme.AppType
+import com.example.capstone.ui.theme.CapstoneTheme
+import com.example.capstone.ui.theme.SurfaceMuted
+import com.example.capstone.ui.theme.TextSecondary
+
+/** 08. 정보 부족 안내 (근거가 부족하면 대응 후보를 보여주지 않음) */
+@Composable
+fun InsufficientInfoScreen(
+    onBack: () -> Unit,
+    onAddMoreInfo: () -> Unit,
+    onSaveAndClose: () -> Unit,
+) {
+    ScreenLayout(
+        header = { AppHeader(title = "대응 후보", onBack = onBack) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        bottomButtons = {
+            PrimaryButton(text = "정보 더 입력하기", onClick = onAddMoreInfo)
+            SecondaryButton(text = "기록만 저장하고 닫기", onClick = onSaveAndClose)
+        },
+    ) {
+        Spacer(Modifier.height(60.dp))
+        Box(
+            Modifier
+                .size(100.dp)
+                .background(SurfaceMuted, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("?", style = AppType.title.copy(fontSize = 44.sp, color = TextSecondary))
+        }
+        Text(
+            "상황 정보가 부족해서\n대응 후보를 드리기 어려워요",
+            style = AppType.title,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            "잘못된 안내를 드리지 않기 위해 근거가 충분할 때만 안내해요.",
+            style = AppType.bodySecondary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+private fun InsufficientInfoScreenPreview() {
+    CapstoneTheme { InsufficientInfoScreen(onBack = {}, onAddMoreInfo = {}, onSaveAndClose = {}) }
+}

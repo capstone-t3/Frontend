@@ -1,0 +1,65 @@
+package com.example.capstone.ui.screens
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.example.capstone.ui.components.AppHeader
+import com.example.capstone.ui.components.InfoCard
+import com.example.capstone.ui.components.PrimaryButton
+import com.example.capstone.ui.components.ScreenLayout
+import com.example.capstone.ui.components.SecondaryButton
+import com.example.capstone.ui.theme.AppType
+import com.example.capstone.ui.theme.CapstoneTheme
+
+/** 06. 상황 정리 · 음성 입력 */
+@Composable
+fun SituationInputScreen(
+    /** AI가 정리한 상황. 아직 없으면 null → 카드 숨김 */
+    aiSummary: String?,
+    transcript: String,
+    onTranscriptChange: (String) -> Unit,
+    isListening: Boolean,
+    onSpeakClick: () -> Unit,
+    onShowCandidates: () -> Unit,
+    onSkip: () -> Unit,
+    onBack: () -> Unit,
+) {
+    ScreenLayout(
+        header = { AppHeader(title = "상황 확인", onBack = onBack) },
+        bottomButtons = {
+            PrimaryButton(text = "대응 후보 보기", onClick = onShowCandidates)
+            SecondaryButton(text = "건너뛰기", onClick = onSkip)
+        },
+    ) {
+        if (!aiSummary.isNullOrBlank()) {
+            InfoCard(label = "AI가 정리한 상황", body = aiSummary)
+        }
+        Text("아는 상황을 말로 알려주세요 (선택)", style = AppType.sectionTitle)
+        VoiceInputSection(
+            transcript = transcript,
+            onTranscriptChange = onTranscriptChange,
+            isListening = isListening,
+            onSpeakClick = onSpeakClick,
+            transcriptHeight = 96.dp,
+        )
+        Text("말하기 어렵다면 건너뛰어도 돼요.", style = AppType.description)
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+private fun SituationInputScreenPreview() {
+    CapstoneTheme {
+        SituationInputScreen(
+            aiSummary = null,
+            transcript = "",
+            onTranscriptChange = {},
+            isListening = false,
+            onSpeakClick = {},
+            onShowCandidates = {},
+            onSkip = {},
+            onBack = {},
+        )
+    }
+}

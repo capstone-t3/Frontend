@@ -170,14 +170,12 @@ fun AppNavHost(
             HomeScreen(
                 profile = appState.profile,
                 isObserving = appState.sessionStartedAt != null,
-                recentRecords = appState.records.take(3),
                 onStartSession = {
                     // TODO: 손목 기기 연결 · 녹음 시작 요청
                     appState.sessionStartedAt = System.currentTimeMillis()
                     navController.navigate(Routes.SESSION)
                 },
                 onOpenSession = { navController.navigate(Routes.SESSION) },
-                onRecordClick = { /* TODO: 기록 상세 화면 */ },
                 onSettingsClick = { selectTab(MainTab.SETTINGS) },
                 onTabSelect = ::selectTab,
             )

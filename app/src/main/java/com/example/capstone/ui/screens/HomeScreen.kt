@@ -13,13 +13,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.capstone.model.ChildProfile
-import com.example.capstone.model.RecordItem
 import com.example.capstone.ui.components.AppHeader
 import com.example.capstone.ui.components.BottomTabBar
-import com.example.capstone.ui.components.EmptyMessage
 import com.example.capstone.ui.components.MainTab
 import com.example.capstone.ui.components.PrimaryButton
-import com.example.capstone.ui.components.RecordRow
 import com.example.capstone.ui.components.ScreenLayout
 import com.example.capstone.ui.theme.AppType
 import com.example.capstone.ui.theme.CapstoneTheme
@@ -30,10 +27,8 @@ import com.example.capstone.ui.theme.SurfaceMuted
 fun HomeScreen(
     profile: ChildProfile?,
     isObserving: Boolean,
-    recentRecords: List<RecordItem>,
     onStartSession: () -> Unit,
     onOpenSession: () -> Unit,
-    onRecordClick: (RecordItem) -> Unit,
     onSettingsClick: () -> Unit,
     onTabSelect: (MainTab) -> Unit,
 ) {
@@ -48,15 +43,6 @@ fun HomeScreen(
             onStartSession = onStartSession,
             onOpenSession = onOpenSession,
         )
-
-        Text("최근 기록", style = AppType.sectionTitle)
-        if (recentRecords.isEmpty()) {
-            EmptyMessage("아직 기록이 없어요.")
-        } else {
-            recentRecords.forEach { record ->
-                RecordRow(record = record, onClick = { onRecordClick(record) })
-            }
-        }
     }
 }
 
@@ -98,10 +84,8 @@ private fun HomeScreenPreview() {
         HomeScreen(
             profile = null,
             isObserving = false,
-            recentRecords = emptyList(),
             onStartSession = {},
             onOpenSession = {},
-            onRecordClick = {},
             onSettingsClick = {},
             onTabSelect = {},
         )

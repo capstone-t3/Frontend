@@ -1,0 +1,127 @@
+package com.example.capstone.wear
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.random.Random
+
+/**
+ * 워치 화면 단계.
+ * 흐름: W1 처음 시작 → W2 연결 코드 → (보호자가 A3 입력 + 01 저장) → W3 승인
+ *      → 대기 → (보호자 A4 동의) → W4 15분 측정 → 대기 → (보호자가 03 세션 시작) → W5 관찰 중
+ */
+enum class WatchStage { START, CODE, APPROVAL, READY, BASELINE, OBSERVING }
+
+/**
+ * 워치 상태.
+ * TODO: 서버 연동. 지금은 코드 발급·승인 요청·측정 시작·세션 시작을 서버에서 받을 수 없어서
+ *  [onApprovalRequested], [onBaselineStarted], [onSessionStarted], [onSessionEnded] 를
+ *  서버 폴링(또는 Data Layer 메시지)에서 호출하도록 연결해야 한다.
+ */
+class WatchViewModel : ViewModel() {
+    var stage by mutableStateOf(WatchStage.START)
+        private set
+
+    /** W2: 6자리 연결 코드 */
+    var pairingCode by mutableStateOf("")
+        private set
+    var codeRemainingSeconds by mutableLongStateOf(0L)
+        private set
+
+    /** W3: "○○ 보호자의 아동 프로필에 연결할까요?" */
+    var guardianName by mutableStateOf("")
+        private set
+
+    /** W4 / W5 시작 시각 (epoch ms) */
+    var baselineStartedAt by mutableLongStateOf(0L)
+        private set
+    var sessionStartedAt by mutableLongStateOf(0L)
+        private set
+
+    private var codeTimer: Job? = null
+
+    // ── W1 → W2 ──
+    fun startPairing() {
+        // TODO: 서버에서 코드 발급 받기
+        pairingCode = Random.nextInt(0, 1_000_000).toString().padStart(6, '0')
+        stage = WatchStage.CODE
+        codeTimer?.cancel()
+        codeTimer = viewModelScope.launch {
+            codeRemainingSeconds = CODE_VALID_SECONDS
+            while (isActive && codeRemainingSeconds > 0) {
+                delay(1000)
+                codeRemainingSeconds--
+            }
+            // 시간이 지나면 코드 폐기 → 처음부터
+            if (stage == WatchStage.CODE) cancelPairing()
+        }
+    }
+
+    fun cancelPairing() {
+        codeTimer?.cancel()
+        pairingCode = ""
+        stage = WatchStage.START
+    }
+
+    // ── W2 → W3 : 보호자가 코드 입력 후 아이 프로필(01)을 저장하면 ──
+    fun onApprovalRequested(guardianName: String) {
+        codeTimer?.cancel()
+        this.guardianName = guardianName
+        stage = WatchStage.APPROVAL
+    }
+
+    fun approve() {
+        // TODO: 서버에 승인 전송 → 기기 인증정보 발급 받아 저장
+        pairingCode = ""
+        stage = WatchStage.READY
+    }
+
+    fun reject() {
+        // TODO: 서버에 거절 전송
+        cancelPairing()
+    }
+
+    // ── W4 : 보호자가 A4 에서 동의하면 ──
+    fun onBaselineStarted(startedAt: Long = System.currentTimeMillis()) {
+        baselineStartedAt = startedAt
+        stage = WatchStage.BASELINE
+    }
+
+    fun onBaselineFinished() {
+        if (stage == WatchStage.BASELINE) stage = WatchStage.READY
+    }
+
+    // ── W5 : 보호자가 관찰 세션을 시작/종료하면 ──
+    fun onSessionStarted(startedAt: Long = System.currentTimeMillis()) {
+        sessionStartedAt = startedAt
+        stage = WatchStage.OBSERVING
+    }
+
+    fun onSessionEnded() {
+        stage = WatchStage.READY
+    }
+
+    /** [디버그] 서버 연동 전에 화면 흐름을 확인하기 위해 다음 단계로 넘김 */
+    fun debugAdvance() {
+        when (stage) {
+            WatchStage.START -> startPairing()
+            WatchStage.CODE -> onApprovalRequested("하늘 엄마")
+            WatchStage.APPROVAL -> approve()
+            WatchStage.READY -> onBaselineStarted()
+            WatchStage.BASELINE -> onSessionStarted()
+            WatchStage.OBSERVING -> cancelPairing() // 한 바퀴 돌면 W1 처음 시작으로
+        }
+    }
+
+    companion object {
+        const val CODE_VALID_SECONDS = 5 * 60L
+        const val BASELINE_REQUIRED_SECONDS = 15 * 60L
+    }
+}

@@ -33,7 +33,7 @@ object StressAlertNotifier {
 
         val pendingIntent = PendingIntent.getActivity(
             context,
-            0,
+            alert.eventId.toInt(),
             AlertIntent.create(context, alert),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -64,6 +64,7 @@ object StressAlertNotifier {
 /** 알림 → MainActivity 로 감지 정보를 넘기는 Intent 규약 */
 object AlertIntent {
     private const val ACTION_OPEN_ALERT = "com.example.capstone.action.OPEN_ALERT"
+    private const val EXTRA_EVENT_ID = "alert_event_id"
     private const val EXTRA_TIME = "alert_time"
     private const val EXTRA_DESCRIPTION = "alert_description"
     private const val EXTRA_SIGNALS = "alert_signals"
@@ -72,6 +73,7 @@ object AlertIntent {
         Intent(context, MainActivity::class.java)
             .setAction(ACTION_OPEN_ALERT)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(EXTRA_EVENT_ID, alert.eventId)
             .putExtra(EXTRA_TIME, alert.time)
             .putExtra(EXTRA_DESCRIPTION, alert.description)
             .putStringArrayListExtra(EXTRA_SIGNALS, ArrayList(alert.signals))
@@ -80,6 +82,7 @@ object AlertIntent {
     fun parse(intent: Intent?): DetectionAlert? {
         if (intent?.action != ACTION_OPEN_ALERT) return null
         return DetectionAlert(
+            eventId = intent.getLongExtra(EXTRA_EVENT_ID, 0),
             time = intent.getStringExtra(EXTRA_TIME).orEmpty(),
             description = intent.getStringExtra(EXTRA_DESCRIPTION).orEmpty(),
             signals = intent.getStringArrayListExtra(EXTRA_SIGNALS).orEmpty(),

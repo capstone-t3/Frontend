@@ -19,8 +19,6 @@ fun SituationInputScreen(
     aiSummary: String?,
     transcript: String,
     onTranscriptChange: (String) -> Unit,
-    isListening: Boolean,
-    onSpeakClick: () -> Unit,
     onShowCandidates: () -> Unit,
     onSkip: () -> Unit,
     onBack: () -> Unit,
@@ -39,8 +37,6 @@ fun SituationInputScreen(
         VoiceInputSection(
             transcript = transcript,
             onTranscriptChange = onTranscriptChange,
-            isListening = isListening,
-            onSpeakClick = onSpeakClick,
             transcriptHeight = 96.dp,
         )
         Text("말하기 어렵다면 건너뛰어도 돼요.", style = AppType.description)
@@ -55,8 +51,6 @@ private fun SituationInputScreenPreview() {
             aiSummary = null,
             transcript = "",
             onTranscriptChange = {},
-            isListening = false,
-            onSpeakClick = {},
             onShowCandidates = {},
             onSkip = {},
             onBack = {},

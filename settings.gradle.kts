@@ -24,4 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Capstone"
 include(":app")
+include(":wear") // 갤럭시 워치(Wear OS) 앱
  

@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -178,6 +179,7 @@ fun LabeledTextField(
     height: Dp = 48.dp,
     singleLine: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = AppType.label)
@@ -188,6 +190,7 @@ fun LabeledTextField(
             height = height,
             singleLine = singleLine,
             keyboardOptions = keyboardOptions,
+            visualTransformation = visualTransformation,
         )
     }
 }
@@ -201,6 +204,7 @@ fun AppTextField(
     height: Dp = 48.dp,
     singleLine: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     val shape = RoundedCornerShape(8.dp)
     BasicTextField(
@@ -210,6 +214,7 @@ fun AppTextField(
         textStyle = AppType.input,
         cursorBrush = SolidColor(Ink),
         keyboardOptions = keyboardOptions,
+        visualTransformation = visualTransformation,
         modifier = modifier
             .fillMaxWidth()
             .height(height)

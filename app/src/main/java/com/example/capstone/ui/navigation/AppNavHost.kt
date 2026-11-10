@@ -1,34 +1,44 @@
 package com.example.capstone.ui.navigation
 
+import android.widget.Toast
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import android.widget.Toast
-import com.example.capstone.BuildConfig
-import com.example.capstone.debug.DebugScenario
-import com.example.capstone.debug.DebugStressPanel
-import com.example.capstone.debug.DebugStressSimulator
-import com.example.capstone.notification.StressAlertNotifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.example.capstone.model.ActionCandidate
+import com.example.capstone.BuildConfig
+import com.example.capstone.debug.DebugBaselineSkipPanel
+import com.example.capstone.debug.DebugStressPanel
 import com.example.capstone.model.ChildProfile
 import com.example.capstone.model.DetectionAlert
 import com.example.capstone.model.DistressAnswer
 import com.example.capstone.model.RecordFilter
-import com.example.capstone.model.RecordItem
-import com.example.capstone.model.SessionStatus
+import com.example.capstone.ui.AppViewModel
+import com.example.capstone.ui.GuidanceState
+import com.example.capstone.ui.components.AppHeader
 import com.example.capstone.ui.components.MainTab
+import com.example.capstone.ui.components.ScreenLayout
+import com.example.capstone.model.BaselineStatus
 import com.example.capstone.ui.screens.AlertConfirmScreen
+import com.example.capstone.ui.screens.BASELINE_REQUIRED_SECONDS
+import com.example.capstone.ui.screens.BaselineMeasureScreen
+import com.example.capstone.ui.screens.FirstUseConsentScreen
+import com.example.capstone.ui.screens.LoginScreen
+import com.example.capstone.ui.screens.SignUpScreen
+import com.example.capstone.ui.screens.WatchPairingScreen
 import com.example.capstone.ui.screens.HomeScreen
 import com.example.capstone.ui.screens.InsufficientInfoScreen
 import com.example.capstone.ui.screens.ObservationSessionScreen
@@ -38,9 +48,15 @@ import com.example.capstone.ui.screens.ResponseCandidatesScreen
 import com.example.capstone.ui.screens.ResponseResultScreen
 import com.example.capstone.ui.screens.SettingsScreen
 import com.example.capstone.ui.screens.SituationInputScreen
+import com.example.capstone.ui.theme.AppType
 import kotlinx.coroutines.delay
 
 object Routes {
+    const val SIGNUP = "signup"              // A1
+    const val LOGIN = "login"                // A2
+    const val PAIRING = "pairing"            // A3 (워치 W1·W2)
+    const val CONSENT = "consent"            // A4
+    const val BASELINE = "baseline"          // A5 (워치 W4)
     const val PROFILE = "profile"            // 01
     const val HOME = "home"                  // 02
     const val SESSION = "session"            // 03
@@ -52,67 +68,46 @@ object Routes {
     const val SETTINGS = "settings"
 }
 
-/**
- * 화면 간에 공유하는 임시 상태.
- * 백엔드 연결 전이라 메모리에만 들고 있음 → 이후 ViewModel/Repository로 교체.
- * 기본값은 모두 비어 있음 (목업 데이터 없음).
- */
-@Stable
-class AppState {
-    var profile by mutableStateOf<ChildProfile?>(null)
-    var records by mutableStateOf<List<RecordItem>>(emptyList())
-
-    // 관찰 세션
-    var sessionStartedAt by mutableStateOf<Long?>(null)
-    var sessionStatus by mutableStateOf(SessionStatus())
-
-    // 감지 → 대응 흐름
-    var currentAlert by mutableStateOf(DetectionAlert())
-    var aiSummary by mutableStateOf<String?>(null)
-    var situationTranscript by mutableStateOf("")
-    var situationSummary by mutableStateOf<String?>(null)
-    var candidates by mutableStateOf<List<ActionCandidate>>(emptyList())
-    var resultTranscript by mutableStateOf("")
-    var isListening by mutableStateOf(false)
-
-    fun resetIncidentFlow() {
-        currentAlert = DetectionAlert()
-        aiSummary = null
-        situationTranscript = ""
-        situationSummary = null
-        candidates = emptyList()
-        resultTranscript = ""
-        isListening = false
-    }
-}
-
 @Composable
 fun AppNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
-    appState: AppState = remember { AppState() },
+    vm: AppViewModel = viewModel(),
     /** 알림을 눌러 앱이 열렸을 때 전달되는 감지 정보 (MainActivity 에서 넘겨줌) */
     pendingAlert: DetectionAlert? = null,
     onPendingAlertConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
+    // 서버 오류 등 안내 메시지
+    LaunchedEffect(Unit) {
+        vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
+
+    fun openAlert(alert: DetectionAlert) {
+        vm.openAlert(alert)
+        navController.navigate(Routes.ALERT) { launchSingleTop = true }
+    }
+
     // 알림 탭 → 04 확인 요청 화면
     LaunchedEffect(pendingAlert) {
         val alert = pendingAlert ?: return@LaunchedEffect
-        appState.currentAlert = alert
-        navController.navigate(Routes.ALERT) { launchSingleTop = true }
+        openAlert(alert)
         onPendingAlertConsumed()
     }
-
-    // [디버그 전용] 서버가 해 줄 일(감지 정보·AI 요약·대응 후보 채우기)을 가짜 데이터로 대신함
-    fun loadDebugIncident(scenario: DebugScenario): DetectionAlert {
-        val incident = DebugStressSimulator.incident(scenario)
-        appState.resetIncidentFlow()
-        appState.aiSummary = incident.aiSummary
-        appState.situationSummary = incident.situationSummary
-        appState.candidates = incident.candidates
-        return incident.alert
+    // 알림 권한이 없어서 알림 대신 바로 들어온 감지
+    LaunchedEffect(vm.incomingAlert) {
+        val alert = vm.incomingAlert ?: return@LaunchedEffect
+        openAlert(alert)
+        vm.onIncomingAlertHandled()
+    }
+    // 서버에 아이 정보가 없음 → 프로필 등록부터
+    LaunchedEffect(vm.needsProfileSetup) {
+        if (!vm.needsProfileSetup) return@LaunchedEffect
+        navController.navigate(Routes.PROFILE) {
+            popUpTo(navController.graph.id) { inclusive = true }
+        }
+        vm.onProfileSetupHandled()
     }
 
     fun selectTab(tab: MainTab) {
@@ -128,37 +123,137 @@ fun AppNavHost(
         }
     }
 
-    fun finishIncidentToHome() {
-        appState.resetIncidentFlow()
+    fun goHome() {
         navController.navigate(Routes.HOME) {
             popUpTo(Routes.HOME) { inclusive = false }
             launchSingleTop = true
         }
     }
 
-    // 시작 화면은 처음 한 번만 결정 (재구성 때 그래프가 바뀌지 않도록)
-    // TODO: 저장된 프로필이 있으면 HOME에서 시작하도록 백엔드/로컬 저장소와 연결
-    val startDestination = remember { if (appState.profile == null) Routes.PROFILE else Routes.HOME }
+    fun finishIncidentToHome() {
+        vm.resetIncidentFlow()
+        goHome()
+    }
+
+    /**
+     * 처음 시작 흐름: A1 회원가입 → A3 워치 연결 → 01 아이 프로필 → A4 안내·동의 → A5 15분 측정 → 02 홈
+     * 지금 상태에서 아직 안 끝난 첫 단계를 돌려준다.
+     */
+    fun firstRoute(): String = when {
+        !vm.isLoggedIn -> Routes.SIGNUP
+        !vm.isWatchPaired -> Routes.PAIRING
+        !vm.hasChild -> Routes.PROFILE
+        !vm.hasConsent || (vm.baselineStartedAt == null && !vm.isBaselineDone) -> Routes.CONSENT
+        !vm.isBaselineDone -> Routes.BASELINE
+        else -> Routes.HOME
+    }
+
+    /** 처음 시작 흐름의 다음 단계로 (뒤로 가기로 이전 단계에 돌아가지 않도록 스택 정리) */
+    fun advanceOnboarding() {
+        navController.navigate(firstRoute()) {
+            popUpTo(navController.graph.id) { inclusive = true }
+        }
+    }
+
+    // 시작 화면은 처음 한 번만 결정
+    val startDestination = remember { firstRoute() }
 
     NavHost(
         navController = navController,
         startDestination = startDestination,
         modifier = modifier,
     ) {
+        // A1
+        composable(Routes.SIGNUP) {
+            SignUpScreen(
+                onSignUp = { email, password, name -> vm.signUp(email, password, name, ::advanceOnboarding) },
+                onGoLogin = {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(Routes.SIGNUP) { inclusive = true }
+                    }
+                },
+            )
+        }
+
+        // A2
+        composable(Routes.LOGIN) {
+            LoginScreen(
+                onLogin = { email, password -> vm.login(email, password, ::advanceOnboarding) },
+                onGoSignUp = {
+                    navController.navigate(Routes.SIGNUP) {
+                        popUpTo(Routes.LOGIN) { inclusive = true }
+                    }
+                },
+                onForgotPassword = {
+                    // TODO: 비밀번호 재설정 화면 (와이어프레임 없음)
+                    Toast.makeText(context, "준비 중인 기능이에요.", Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
+
+        // A3 — 워치 W2에 뜬 코드 입력. 이후 01 저장 시 워치에 W3 승인 화면이 뜬다.
+        composable(Routes.PAIRING) {
+            WatchPairingScreen(
+                onSubmitCode = { code -> vm.pairWatch(code, ::advanceOnboarding) },
+            )
+        }
+
+        // A4
+        composable(Routes.CONSENT) {
+            FirstUseConsentScreen(
+                initiallyAgreed = vm.hasConsent,
+                onAgreeAndStart = { vm.agreeAndStartBaseline(::advanceOnboarding) },
+            )
+        }
+
+        // A5 — 워치 W4와 같은 시간
+        composable(Routes.BASELINE) {
+            var elapsed by remember { mutableLongStateOf(0L) }
+            val startedAt = vm.baselineStartedAt
+            LaunchedEffect(startedAt) {
+                while (startedAt != null) {
+                    elapsed = ((System.currentTimeMillis() - startedAt) / 1000).coerceAtLeast(0)
+                    if (elapsed >= BASELINE_REQUIRED_SECONDS) {
+                        vm.completeBaseline()
+                        break
+                    }
+                    delay(1000)
+                }
+            }
+            BaselineMeasureScreen(
+                elapsedSeconds = elapsed,
+                status = BaselineStatus(), // TODO: 워치에서 연결·착용·신호 품질 받기
+                onStartSession = {
+                    vm.startSession {
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(navController.graph.id) { inclusive = true }
+                        }
+                        navController.navigate(Routes.SESSION)
+                    }
+                },
+                onStopMeasure = {
+                    vm.stopBaseline()
+                    advanceOnboarding() // → A4 에서 다시 시작
+                },
+                debugContent = if (BuildConfig.DEBUG) {
+                    { DebugBaselineSkipPanel(onSkip = vm::debugSkipBaseline) }
+                } else null,
+            )
+        }
+
         // 01
         composable(Routes.PROFILE) {
-            val isEditing = appState.profile != null
+            val isEditing = vm.hasChild
             ProfileSetupScreen(
-                initialProfile = appState.profile ?: ChildProfile(),
+                initialProfile = vm.profile ?: ChildProfile(),
                 onBack = if (isEditing) ({ navController.popBackStack() }) else null,
                 onSave = { saved ->
-                    // TODO: 백엔드에 프로필 저장
-                    appState.profile = saved
-                    if (isEditing) {
-                        navController.popBackStack()
-                    } else {
-                        navController.navigate(Routes.HOME) {
-                            popUpTo(Routes.PROFILE) { inclusive = true }
+                    vm.saveProfile(saved) {
+                        if (isEditing) {
+                            navController.popBackStack()
+                        } else {
+                            // 처음 등록 → A4 (워치에는 W3 승인 화면이 뜸. TODO: 서버 연동)
+                            advanceOnboarding()
                         }
                     }
                 },
@@ -168,12 +263,11 @@ fun AppNavHost(
         // 02
         composable(Routes.HOME) {
             HomeScreen(
-                profile = appState.profile,
-                isObserving = appState.sessionStartedAt != null,
+                profile = vm.profile,
+                isObserving = vm.sessionId != null,
                 onStartSession = {
-                    // TODO: 손목 기기 연결 · 녹음 시작 요청
-                    appState.sessionStartedAt = System.currentTimeMillis()
-                    navController.navigate(Routes.SESSION)
+                    // TODO: 손목 기기 연결 · 녹음 시작
+                    vm.startSession { navController.navigate(Routes.SESSION) }
                 },
                 onOpenSession = { navController.navigate(Routes.SESSION) },
                 onSettingsClick = { selectTab(MainTab.SETTINGS) },
@@ -184,53 +278,40 @@ fun AppNavHost(
         // 03
         composable(Routes.SESSION) {
             var elapsed by remember { mutableLongStateOf(0L) }
-            val startedAt = appState.sessionStartedAt
+            val startedAt = vm.sessionStartedAt
             LaunchedEffect(startedAt) {
                 while (startedAt != null) {
-                    elapsed = (System.currentTimeMillis() - startedAt) / 1000
+                    elapsed = ((System.currentTimeMillis() - startedAt) / 1000).coerceAtLeast(0)
                     delay(1000)
                 }
             }
             ObservationSessionScreen(
                 elapsedSeconds = elapsed,
-                status = appState.sessionStatus,
+                status = vm.sessionStatus,
                 onBack = { navController.popBackStack() },
                 onEndSession = {
-                    // TODO: 녹음/분석 종료 요청
-                    appState.sessionStartedAt = null
-                    appState.sessionStatus = SessionStatus()
-                    navController.popBackStack(Routes.HOME, inclusive = false)
+                    vm.endSession { navController.popBackStack(Routes.HOME, inclusive = false) }
                 },
                 debugContent = if (BuildConfig.DEBUG) {
                     {
                         DebugStressPanel(
-                            onSendNotification = { scenario ->
-                                val alert = loadDebugIncident(scenario)
-                                if (!StressAlertNotifier.show(context, alert)) {
-                                    Toast.makeText(context, "알림 권한이 없어요. 설정에서 허용해 주세요.", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            onOpenDirectly = { scenario ->
-                                appState.currentAlert = loadDebugIncident(scenario)
-                                navController.navigate(Routes.ALERT) { launchSingleTop = true }
-                            },
+                            onSendNotification = { vm.debugCreateEvent(openDirectly = false) {} },
+                            onOpenDirectly = { vm.debugCreateEvent(openDirectly = true, onOpen = ::openAlert) },
                         )
                     }
                 } else null,
             )
         }
 
-        // 04 — 푸시 알림을 누르면 이 route로 이동 (navController.navigate(Routes.ALERT))
+        // 04 — 푸시 알림을 누르면 이 route로 이동
         composable(Routes.ALERT) {
             AlertConfirmScreen(
-                alert = appState.currentAlert,
+                alert = vm.currentAlert,
                 onNext = { answer ->
-                    when (answer) {
-                        DistressAnswer.LOOKS_DISTRESSED -> navController.navigate(Routes.SITUATION)
-                        DistressAnswer.NOT_DISTRESSED -> {
-                            // TODO: 오알림으로 기록
-                            appState.resetIncidentFlow()
-                            navController.popBackStack()
+                    vm.answerAlert(answer) {
+                        when (answer) {
+                            DistressAnswer.LOOKS_DISTRESSED -> navController.navigate(Routes.SITUATION)
+                            DistressAnswer.NOT_DISTRESSED -> navController.popBackStack()
                         }
                     }
                 },
@@ -240,21 +321,15 @@ fun AppNavHost(
         // 06
         composable(Routes.SITUATION) {
             SituationInputScreen(
-                aiSummary = appState.aiSummary,
-                transcript = appState.situationTranscript,
-                onTranscriptChange = { appState.situationTranscript = it },
-                isListening = appState.isListening,
-                onSpeakClick = {
-                    // TODO: 음성 인식(STT) 시작/중지 → 결과를 situationTranscript에 반영
-                    appState.isListening = !appState.isListening
-                },
+                aiSummary = vm.aiSummary,
+                transcript = vm.situationTranscript,
+                onTranscriptChange = { vm.situationTranscript = it },
                 onShowCandidates = {
-                    appState.isListening = false
-                    // TODO: 상황 + 보충 입력을 보내 대응 후보 요청 → candidates / situationSummary 채우기
+                    vm.requestCandidates(includeContext = true)
                     navController.navigate(Routes.CANDIDATES)
                 },
                 onSkip = {
-                    appState.isListening = false
+                    vm.requestCandidates(includeContext = false)
                     navController.navigate(Routes.CANDIDATES)
                 },
                 onBack = { navController.popBackStack() },
@@ -263,21 +338,21 @@ fun AppNavHost(
 
         // 07 / 08
         composable(Routes.CANDIDATES) {
-            if (appState.candidates.isNotEmpty()) {
-                ResponseCandidatesScreen(
-                    situationSummary = appState.situationSummary,
-                    candidates = appState.candidates,
+            when {
+                vm.guidanceState == GuidanceState.LOADING -> GuidanceLoadingScreen(
+                    onBack = { navController.popBackStack() },
+                )
+                vm.candidates.isNotEmpty() -> ResponseCandidatesScreen(
+                    situationSummary = vm.situationSummary,
+                    candidates = vm.candidates,
                     onBack = { navController.popBackStack() },
                     onResponded = { navController.navigate(Routes.RESULT) },
                 )
-            } else {
-                InsufficientInfoScreen(
+                else -> InsufficientInfoScreen(
                     onBack = { navController.popBackStack() },
                     onAddMoreInfo = { navController.popBackStack(Routes.SITUATION, inclusive = false) },
-                    onSaveAndClose = {
-                        // TODO: "정보 부족"으로 기록 저장
-                        finishIncidentToHome()
-                    },
+                    // 서버에는 이미 "가이드 보류(GUIDANCE_WITHHELD)"로 남아 있음
+                    onSaveAndClose = ::finishIncidentToHome,
                 )
             }
         }
@@ -285,29 +360,22 @@ fun AppNavHost(
         // 09
         composable(Routes.RESULT) {
             ResponseResultScreen(
-                transcript = appState.resultTranscript,
-                onTranscriptChange = { appState.resultTranscript = it },
-                isListening = appState.isListening,
-                onSpeakClick = {
-                    // TODO: 음성 인식(STT) 시작/중지 → 결과를 resultTranscript에 반영
-                    appState.isListening = !appState.isListening
-                },
-                onSave = {
-                    // TODO: 대응 결과 저장 → 서버 응답으로 records 갱신
-                    finishIncidentToHome()
-                },
+                transcript = vm.resultTranscript,
+                onTranscriptChange = { vm.resultTranscript = it },
+                onSave = { vm.submitResult(onSaved = ::goHome) },
                 onBack = { navController.popBackStack() },
             )
         }
 
         // 10
         composable(Routes.RECORDS) {
+            LaunchedEffect(Unit) { vm.loadRecords() }
             var filter by remember { mutableStateOf(RecordFilter.ALL) }
             RecordsScreen(
-                records = appState.records,
+                records = vm.records,
                 selectedFilter = filter,
                 onFilterChange = { filter = it },
-                onRecordClick = { /* TODO: 기록 상세 화면 */ },
+                onRecordClick = { /* TODO: 기록 상세 화면 (GET /events/{eventId}) */ },
                 onTabSelect = ::selectTab,
             )
         }
@@ -318,5 +386,21 @@ fun AppNavHost(
                 onTabSelect = ::selectTab,
             )
         }
+    }
+}
+
+/** 07 대응 후보를 서버에서 만드는 동안 */
+@Composable
+private fun GuidanceLoadingScreen(onBack: () -> Unit) {
+    ScreenLayout(
+        header = { AppHeader(title = "대응 후보", onBack = onBack) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CircularProgressIndicator()
+        Text(
+            "상황에 맞는 방법을 찾고 있어요.\n잠시만 기다려 주세요.",
+            style = AppType.description,
+            textAlign = TextAlign.Center,
+        )
     }
 }

@@ -16,8 +16,6 @@ import com.example.capstone.ui.theme.CapstoneTheme
 fun ResponseResultScreen(
     transcript: String,
     onTranscriptChange: (String) -> Unit,
-    isListening: Boolean,
-    onSpeakClick: () -> Unit,
     onSave: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -37,8 +35,6 @@ fun ResponseResultScreen(
         VoiceInputSection(
             transcript = transcript,
             onTranscriptChange = onTranscriptChange,
-            isListening = isListening,
-            onSpeakClick = onSpeakClick,
             transcriptHeight = 150.dp,
         )
     }
@@ -51,8 +47,6 @@ private fun ResponseResultScreenPreview() {
         ResponseResultScreen(
             transcript = "",
             onTranscriptChange = {},
-            isListening = false,
-            onSpeakClick = {},
             onSave = {},
             onBack = {},
         )

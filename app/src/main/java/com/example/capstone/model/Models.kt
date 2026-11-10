@@ -13,7 +13,25 @@ data class ChildProfile(
     val discomfortSignals: Set<String> = emptySet(),
     /** 불편 신호에서 "직접 입력"을 골랐을 때 입력한 내용 */
     val customSignal: String = "",
-    val expertGuidance: String = "",
+    /** 말하기 수준 (예: "짧은 단어로 말해요") */
+    val speechLevel: String = "",
+    /** 도움이 되는 대응 방법 */
+    val supportMethods: List<SupportMethod> = emptyList(),
+    /** 피해야 하는 행동 */
+    val avoidMethods: List<AvoidMethod> = emptyList(),
+)
+
+data class SupportMethod(
+    val method: String = "",
+    /** 언제 쓰면 좋은지 (예: "큰 소리에 놀랐을 때") */
+    val applicableSituation: String = "",
+    /** 전문가(치료사 등)에게 안내받은 방법인지 */
+    val expertRecommended: Boolean = false,
+)
+
+data class AvoidMethod(
+    val method: String = "",
+    val reason: String = "",
 )
 
 /** 01 화면의 선택지. (Figma 기준, 팀 합의/전문가 자문 후 확정 예정) */
@@ -54,7 +72,18 @@ enum class StatusValue(val label: String, val isActive: Boolean) {
     IN_PROGRESS("진행 중", true),
     STOPPED("중지됨", false),
     CHECKING("확인 중", false),
+    WEARING("착용 중", true),
+    NOT_WORN("착용 안 됨", false),
+    GOOD("좋음", true),
+    POOR("나쁨", false),
 }
+
+/** A5 평소 상태 측정 중 워치 상태. TODO: 워치/서버에서 실제 값 받기 */
+data class BaselineStatus(
+    val wristDevice: StatusValue = StatusValue.CHECKING,
+    val wearing: StatusValue = StatusValue.CHECKING,
+    val signalQuality: StatusValue = StatusValue.CHECKING,
+)
 
 data class SessionStatus(
     val wristDevice: StatusValue = StatusValue.CHECKING,
@@ -64,6 +93,8 @@ data class SessionStatus(
 
 /** 04 확인 요청 화면에 들어가는 감지 정보 */
 data class DetectionAlert(
+    /** 서버 감지 이벤트 ID. 없으면(0) 서버와 연결되지 않은 알림 */
+    val eventId: Long = 0,
     /** 예: "14:32" */
     val time: String = "",
     /** 예: "피부 반응과 움직임이 평소와 달라요" */

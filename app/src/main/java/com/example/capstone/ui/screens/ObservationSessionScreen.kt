@@ -22,6 +22,7 @@ import com.example.capstone.model.SessionStatus
 import com.example.capstone.model.StatusValue
 import com.example.capstone.ui.components.AppHeader
 import com.example.capstone.ui.components.ScreenLayout
+import com.example.capstone.ui.components.StatusRow
 import com.example.capstone.ui.components.SecondaryButton
 import com.example.capstone.ui.theme.AppType
 import com.example.capstone.ui.theme.CapstoneTheme
@@ -79,17 +80,6 @@ fun ObservationSessionScreen(
             textAlign = TextAlign.Center,
         )
         debugContent?.invoke()
-    }
-}
-
-@Composable
-private fun StatusRow(label: String, value: StatusValue) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = AppType.bodySecondary)
-        Text(
-            value.label,
-            style = AppType.bodyMedium.copy(color = if (value.isActive) PositiveText else TextSecondary),
-        )
     }
 }
 

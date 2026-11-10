@@ -1,0 +1,133 @@
+package com.example.capstone.data.remote
+
+import com.example.capstone.BuildConfig
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.PATCH
+import retrofit2.http.POST
+import retrofit2.http.Part
+import retrofit2.http.Path
+import retrofit2.http.Query
+import java.util.concurrent.TimeUnit
+
+/**
+ * 앱에서 쓰는 백엔드 API.
+ * (/api/v1/sensor-batches, /api/v1/analysis-results 는 손목 기기·분석 서버가 호출하는 API라 여기엔 없음)
+ */
+interface CapstoneApi {
+
+    // ── 아이 프로필 ──
+    @POST("children")
+    suspend fun createChild(@Body body: ChildRequest): ChildCreateResponse
+
+    @GET("children/{childId}")
+    suspend fun getChild(@Path("childId") childId: Long): ChildProfileResponse
+
+    @PATCH("children/{childId}")
+    suspend fun updateChild(@Path("childId") childId: Long, @Body body: ChildRequest): ChildProfileResponse
+
+    @GET("children/{childId}/events")
+    suspend fun getChildEvents(@Path("childId") childId: Long): List<EventListResponse>
+
+    // ── 관찰 세션 ──
+    @POST("children/{childId}/sessions")
+    suspend fun startSession(@Path("childId") childId: Long): SessionResponse
+
+    @PATCH("children/{childId}/sessions/{sessionId}/end")
+    suspend fun endSession(@Path("childId") childId: Long, @Path("sessionId") sessionId: Long): SessionResponse
+
+    @GET("sessions/{sessionId}")
+    suspend fun getSession(@Path("sessionId") sessionId: Long): SessionStatusResponse
+
+    @GET("sessions/{sessionId}/events")
+    suspend fun getSessionEvents(@Path("sessionId") sessionId: Long): List<EventListResponse>
+
+    @POST("sessions/{sessionId}/events")
+    suspend fun createEvent(@Path("sessionId") sessionId: Long, @Body body: EventCreateRequest): EventDetailResponse
+
+    // ── 감지 이벤트 ──
+    @GET("events/{eventId}")
+    suspend fun getEvent(@Path("eventId") eventId: Long): EventDetailResponse
+
+    /** 04: 힘들어 보여요(DISTRESS_CONFIRMED) / 아니에요(FALSE_ALARM) */
+    @POST("events/{eventId}/confirmation")
+    suspend fun confirmEvent(@Path("eventId") eventId: Long, @Body body: EventConfirmationRequest): EventDetailResponse
+
+    /** 06: 보호자가 말/글로 보충한 상황 */
+    @PATCH("events/{eventId}/context")
+    suspend fun updateContext(@Path("eventId") eventId: Long, @Body body: EventContextUpdateRequest): EventDetailResponse
+
+    @Multipart
+    @PATCH("events/{eventId}/context")
+    suspend fun updateContextAudio(@Path("eventId") eventId: Long, @Part file: MultipartBody.Part): EventDetailResponse
+
+    /** 06: AI가 정리한 상황이 맞는지 */
+    @POST("events/{eventId}/context/confirmation")
+    suspend fun confirmSituation(@Path("eventId") eventId: Long, @Body body: SituationConfirmationRequest): EventDetailResponse
+
+    // ── 감지 직전 녹음 ──
+    @Multipart
+    @POST("events/{eventId}/audio")
+    suspend fun uploadIncidentAudio(
+        @Path("eventId") eventId: Long,
+        @Part file: MultipartBody.Part,
+        @Query("clipStartOffsetMs") clipStartOffsetMs: Long? = null,
+    ): EventDetailResponse
+
+    @GET("events/{eventId}/audio")
+    suspend fun getIncidentAudio(@Path("eventId") eventId: Long): AiRecordResponse
+
+    @POST("events/{eventId}/audio/retry")
+    suspend fun retryIncidentAudio(@Path("eventId") eventId: Long): EventDetailResponse
+
+    // ── 대응 가이드 (07/08) ──
+    @GET("events/{eventId}/guidance")
+    suspend fun getGuidance(@Path("eventId") eventId: Long): GuidanceResponse
+
+    // ── 대응 결과 (09) ──
+    @POST("events/{eventId}/feedback")
+    suspend fun submitFeedback(@Path("eventId") eventId: Long, @Body body: FeedbackTextRequest): FeedbackResponse
+
+    @Multipart
+    @POST("events/{eventId}/feedback")
+    suspend fun submitFeedbackAudio(@Path("eventId") eventId: Long, @Part file: MultipartBody.Part): FeedbackResponse
+
+    @GET("events/{eventId}/feedback")
+    suspend fun getLatestFeedback(@Path("eventId") eventId: Long): FeedbackResponse
+}
+
+object ApiClient {
+    val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+        encodeDefaults = true // 빈 목록도 보내야 PATCH 에서 "모두 삭제"가 반영됨
+        coerceInputValues = true
+    }
+
+    val api: CapstoneApi by lazy {
+        val okHttp = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS) // AI 처리 응답이 느릴 수 있음
+            .apply {
+                if (BuildConfig.DEBUG) {
+                    addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BODY })
+                }
+            }
+            .build()
+
+        Retrofit.Builder()
+            .baseUrl(BuildConfig.API_BASE_URL)
+            .client(okHttp)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(CapstoneApi::class.java)
+    }
+}

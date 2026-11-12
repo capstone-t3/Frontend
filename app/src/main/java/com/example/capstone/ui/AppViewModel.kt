@@ -230,7 +230,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 관찰 세션 중이면 녹음 서비스를 켠다 (마이크 권한이 없으면 아무것도 안 함) */
     fun ensureRecording() {
         val sid = sessionId ?: return
-        ObservationRecordingService.start(getApplication(), sid)
+        ObservationRecordingService.start(getApplication(), sid, sessionStartedAt ?: 0L)
     }
 
     /** 감지 이벤트 전후 녹음을 서버로 보내도록 녹음 서비스에 알림 */

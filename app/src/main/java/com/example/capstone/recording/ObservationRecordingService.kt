@@ -49,6 +49,8 @@ class ObservationRecordingService : Service() {
     private var ring: PcmRingBuffer? = null
     private var audioRecord: AudioRecord? = null
     private var sessionId: Long = -1
+    /** 서버가 기록한 세션 시작 시각. 녹음 구간이 이보다 앞서면 서버가 400 으로 거절함 */
+    private var sessionStartedAtMs: Long = 0
     private val pendingCaptures = mutableMapOf<Long, kotlinx.coroutines.Job>()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -57,6 +59,7 @@ class ObservationRecordingService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 val sid = intent.getLongExtra(EXTRA_SESSION_ID, -1)
+                sessionStartedAtMs = intent.getLongExtra(EXTRA_SESSION_STARTED_AT, 0)
                 if (!goForeground()) return START_NOT_STICKY
                 if (sid != sessionId || audioRecord == null) {
                     sessionId = sid
@@ -157,7 +160,9 @@ class ObservationRecordingService : Service() {
             // 감지 후 POST_MS 만큼 더 녹음될 때까지 기다림 (세션이 끝나면 그때까지 녹음된 만큼만)
             val waitUntil = detectedAt + POST_MS
             while (isActive && audioRecord != null && System.currentTimeMillis() < waitUntil) delay(500)
-            uploadClip(eventId, sid, detectedAt - PRE_MS, waitUntil)
+            // 녹음 구간은 [세션 시작, 감지 시각] 안이어야 함 (기기·서버 시계 차이를 감안해 여유를 둠)
+            val from = maxOf(detectedAt - PRE_MS, sessionStartedAtMs + CLOCK_MARGIN_MS)
+            uploadClip(eventId, sid, from, waitUntil)
             val done = synchronized(pendingCaptures) {
                 pendingCaptures.remove(eventId)
                 pendingCaptures.isEmpty()
@@ -243,6 +248,7 @@ class ObservationRecordingService : Service() {
         private const val ACTION_STOP = "com.example.capstone.recording.STOP"
         private const val ACTION_CAPTURE = "com.example.capstone.recording.CAPTURE"
         private const val EXTRA_SESSION_ID = "session_id"
+        private const val EXTRA_SESSION_STARTED_AT = "session_started_at"
         private const val EXTRA_EVENT_ID = "event_id"
         private const val EXTRA_DETECTED_AT = "detected_at"
 
@@ -256,6 +262,8 @@ class ObservationRecordingService : Service() {
         /** 메모리에 보관하는 최근 녹음 길이 (16kHz mono 16bit → 330초 ≈ 10.6MB) */
         private const val BUFFER_SECONDS = 330
         private const val UPLOAD_RETRIES = 3
+        /** 기기와 서버 시계 차이 여유 */
+        private const val CLOCK_MARGIN_MS = 1_500L
 
         @Volatile
         private var instanceRunning = false
@@ -265,11 +273,12 @@ class ObservationRecordingService : Service() {
                 PackageManager.PERMISSION_GRANTED
 
         /** 세션 녹음 시작. 앱 화면이 떠 있을 때 불러야 한다 (마이크 포그라운드 서비스 제약) */
-        fun start(context: Context, sessionId: Long) {
+        fun start(context: Context, sessionId: Long, sessionStartedAtMs: Long) {
             if (!hasMicPermission(context)) return
             val intent = Intent(context, ObservationRecordingService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_SESSION_ID, sessionId)
+                .putExtra(EXTRA_SESSION_STARTED_AT, sessionStartedAtMs)
             runCatching { ContextCompat.startForegroundService(context, intent) }
                 .onFailure { Log.w(TAG, "start failed", it) }
         }

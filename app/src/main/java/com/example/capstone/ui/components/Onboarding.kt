@@ -151,27 +151,6 @@ fun StatusRow(label: String, value: StatusValue) {
     }
 }
 
-/** Track/Bar: 진행 막대 */
-@Composable
-fun ProgressTrack(progress: Float, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(5.dp)
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(10.dp)
-            .clip(shape)
-            .background(SurfaceMuted)
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .height(10.dp)
-                .clip(shape)
-                .background(Ink)
-        )
-    }
-}
-
 /** Button/disabled: 회색 배경 + 회색 글자 (누를 수 없음) */
 @Composable
 fun DisabledButton(text: String, modifier: Modifier = Modifier) {

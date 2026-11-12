@@ -72,18 +72,7 @@ enum class StatusValue(val label: String, val isActive: Boolean) {
     IN_PROGRESS("진행 중", true),
     STOPPED("중지됨", false),
     CHECKING("확인 중", false),
-    WEARING("착용 중", true),
-    NOT_WORN("착용 안 됨", false),
-    GOOD("좋음", true),
-    POOR("나쁨", false),
 }
-
-/** A5 평소 상태 측정 중 워치 상태. TODO: 워치/서버에서 실제 값 받기 */
-data class BaselineStatus(
-    val wristDevice: StatusValue = StatusValue.CHECKING,
-    val wearing: StatusValue = StatusValue.CHECKING,
-    val signalQuality: StatusValue = StatusValue.CHECKING,
-)
 
 data class SessionStatus(
     val wristDevice: StatusValue = StatusValue.CHECKING,

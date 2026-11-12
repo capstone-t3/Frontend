@@ -47,123 +47,124 @@
 28-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:11:9-54
 29        android:supportsRtl="true"
 29-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:12:9-35
-30        android:theme="@android:style/Theme.DeviceDefault" >
-30-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:13:9-59
-31
-32        <!-- 워치가 서버와 직접 통신해서 연결(페어링 코드)하므로 단독 실행 가능 -->
-33        <meta-data
-33-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:16:9-18:36
-34            android:name="com.google.android.wearable.standalone"
-34-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:17:13-66
-35            android:value="true" />
-35-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:18:13-33
-36
-37        <activity
-37-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:20:9-29:20
-38            android:name="com.example.capstone.wear.MainActivity"
-38-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:21:13-41
-39            android:exported="true"
-39-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:22:13-36
-40            android:taskAffinity=""
-40-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:23:13-36
-41            android:theme="@android:style/Theme.DeviceDefault" >
-41-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:24:13-63
-42            <intent-filter>
-42-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:25:13-28:29
-43                <action android:name="android.intent.action.MAIN" />
-43-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:26:17-69
-43-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:26:25-66
-44
-45                <category android:name="android.intent.category.LAUNCHER" />
-45-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:27:17-77
-45-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:27:27-74
-46            </intent-filter>
-47        </activity>
-48        <activity
-48-->[androidx.compose.ui:ui-tooling-android:1.11.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\19e21d23736d4cea4af634e1258840b8\transformed\ui-tooling\AndroidManifest.xml:23:9-25:39
-49            android:name="androidx.compose.ui.tooling.PreviewActivity"
-49-->[androidx.compose.ui:ui-tooling-android:1.11.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\19e21d23736d4cea4af634e1258840b8\transformed\ui-tooling\AndroidManifest.xml:24:13-71
-50            android:exported="true" />
-50-->[androidx.compose.ui:ui-tooling-android:1.11.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\19e21d23736d4cea4af634e1258840b8\transformed\ui-tooling\AndroidManifest.xml:25:13-36
-51
-52        <provider
-52-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:24:9-32:20
-53            android:name="androidx.startup.InitializationProvider"
-53-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:25:13-67
-54            android:authorities="com.example.capstone.androidx-startup"
-54-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:26:13-68
-55            android:exported="false" >
-55-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:27:13-37
-56            <meta-data
-56-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:29:13-31:52
-57                android:name="androidx.emoji2.text.EmojiCompatInitializer"
-57-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:30:17-75
-58                android:value="androidx.startup" />
-58-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:31:17-49
-59            <meta-data
-59-->[androidx.lifecycle:lifecycle-process:2.11.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\744d0555617a10e453765c4f68936e61\transformed\lifecycle-process-2.11.0\AndroidManifest.xml:29:13-31:52
-60                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
-60-->[androidx.lifecycle:lifecycle-process:2.11.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\744d0555617a10e453765c4f68936e61\transformed\lifecycle-process-2.11.0\AndroidManifest.xml:30:17-78
-61                android:value="androidx.startup" />
-61-->[androidx.lifecycle:lifecycle-process:2.11.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\744d0555617a10e453765c4f68936e61\transformed\lifecycle-process-2.11.0\AndroidManifest.xml:31:17-49
-62            <meta-data
-62-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:29:13-31:52
-63                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
-63-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:30:17-85
-64                android:value="androidx.startup" />
-64-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:31:17-49
-65        </provider>
-66
-67        <uses-library
-67-->[androidx.window:window:1.5.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\76d45bac49d19b2fa4797e3e0adecf6e\transformed\window-1.5.0\AndroidManifest.xml:23:9-25:40
-68            android:name="androidx.window.extensions"
-68-->[androidx.window:window:1.5.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\76d45bac49d19b2fa4797e3e0adecf6e\transformed\window-1.5.0\AndroidManifest.xml:24:13-54
-69            android:required="false" />
-69-->[androidx.window:window:1.5.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\76d45bac49d19b2fa4797e3e0adecf6e\transformed\window-1.5.0\AndroidManifest.xml:25:13-37
-70        <uses-library
-70-->[androidx.window:window:1.5.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\76d45bac49d19b2fa4797e3e0adecf6e\transformed\window-1.5.0\AndroidManifest.xml:26:9-28:40
-71            android:name="androidx.window.sidecar"
-71-->[androidx.window:window:1.5.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\76d45bac49d19b2fa4797e3e0adecf6e\transformed\window-1.5.0\AndroidManifest.xml:27:13-51
-72            android:required="false" />
-72-->[androidx.window:window:1.5.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\76d45bac49d19b2fa4797e3e0adecf6e\transformed\window-1.5.0\AndroidManifest.xml:28:13-37
-73
-74        <receiver
-74-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:34:9-52:20
-75            android:name="androidx.profileinstaller.ProfileInstallReceiver"
-75-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:35:13-76
-76            android:directBootAware="false"
-76-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:36:13-44
-77            android:enabled="true"
-77-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:37:13-35
-78            android:exported="true"
-78-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:38:13-36
-79            android:permission="android.permission.DUMP" >
-79-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:39:13-57
-80            <intent-filter>
-80-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:40:13-42:29
-81                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
-81-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:17-91
-81-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:25-88
-82            </intent-filter>
-83            <intent-filter>
-83-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:43:13-45:29
-84                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
-84-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:17-85
-84-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:25-82
-85            </intent-filter>
-86            <intent-filter>
-86-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:46:13-48:29
-87                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
-87-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:17-88
-87-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:25-85
-88            </intent-filter>
-89            <intent-filter>
-89-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:49:13-51:29
-90                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
-90-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:17-95
-90-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:25-92
-91            </intent-filter>
-92        </receiver>
-93    </application>
-94
-95</manifest>
+30        android:testOnly="true"
+31        android:theme="@android:style/Theme.DeviceDefault" >
+31-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:13:9-59
+32
+33        <!-- 워치가 서버와 직접 통신해서 연결(페어링 코드)하므로 단독 실행 가능 -->
+34        <meta-data
+34-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:16:9-18:36
+35            android:name="com.google.android.wearable.standalone"
+35-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:17:13-66
+36            android:value="true" />
+36-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:18:13-33
+37
+38        <activity
+38-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:20:9-29:20
+39            android:name="com.example.capstone.wear.MainActivity"
+39-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:21:13-41
+40            android:exported="true"
+40-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:22:13-36
+41            android:taskAffinity=""
+41-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:23:13-36
+42            android:theme="@android:style/Theme.DeviceDefault" >
+42-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:24:13-63
+43            <intent-filter>
+43-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:25:13-28:29
+44                <action android:name="android.intent.action.MAIN" />
+44-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:26:17-69
+44-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:26:25-66
+45
+46                <category android:name="android.intent.category.LAUNCHER" />
+46-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:27:17-77
+46-->C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\AndroidManifest.xml:27:27-74
+47            </intent-filter>
+48        </activity>
+49        <activity
+49-->[androidx.compose.ui:ui-tooling-android:1.11.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\19e21d23736d4cea4af634e1258840b8\transformed\ui-tooling\AndroidManifest.xml:23:9-25:39
+50            android:name="androidx.compose.ui.tooling.PreviewActivity"
+50-->[androidx.compose.ui:ui-tooling-android:1.11.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\19e21d23736d4cea4af634e1258840b8\transformed\ui-tooling\AndroidManifest.xml:24:13-71
+51            android:exported="true" />
+51-->[androidx.compose.ui:ui-tooling-android:1.11.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\19e21d23736d4cea4af634e1258840b8\transformed\ui-tooling\AndroidManifest.xml:25:13-36
+52
+53        <provider
+53-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:24:9-32:20
+54            android:name="androidx.startup.InitializationProvider"
+54-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:25:13-67
+55            android:authorities="com.example.capstone.androidx-startup"
+55-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:26:13-68
+56            android:exported="false" >
+56-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:27:13-37
+57            <meta-data
+57-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:29:13-31:52
+58                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+58-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:30:17-75
+59                android:value="androidx.startup" />
+59-->[androidx.emoji2:emoji2:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\301d4c26bcfc20578f706c9c37f4c303\transformed\emoji2-1.4.0\AndroidManifest.xml:31:17-49
+60            <meta-data
+60-->[androidx.lifecycle:lifecycle-process:2.11.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\744d0555617a10e453765c4f68936e61\transformed\lifecycle-process-2.11.0\AndroidManifest.xml:29:13-31:52
+61                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+61-->[androidx.lifecycle:lifecycle-process:2.11.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\744d0555617a10e453765c4f68936e61\transformed\lifecycle-process-2.11.0\AndroidManifest.xml:30:17-78
+62                android:value="androidx.startup" />
+62-->[androidx.lifecycle:lifecycle-process:2.11.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\744d0555617a10e453765c4f68936e61\transformed\lifecycle-process-2.11.0\AndroidManifest.xml:31:17-49
+63            <meta-data
+63-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:29:13-31:52
+64                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+64-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:30:17-85
+65                android:value="androidx.startup" />
+65-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:31:17-49
+66        </provider>
+67
+68        <uses-library
+68-->[androidx.window:window:1.5.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\76d45bac49d19b2fa4797e3e0adecf6e\transformed\window-1.5.0\AndroidManifest.xml:23:9-25:40
+69            android:name="androidx.window.extensions"
+69-->[androidx.window:window:1.5.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\76d45bac49d19b2fa4797e3e0adecf6e\transformed\window-1.5.0\AndroidManifest.xml:24:13-54
+70            android:required="false" />
+70-->[androidx.window:window:1.5.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\76d45bac49d19b2fa4797e3e0adecf6e\transformed\window-1.5.0\AndroidManifest.xml:25:13-37
+71        <uses-library
+71-->[androidx.window:window:1.5.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\76d45bac49d19b2fa4797e3e0adecf6e\transformed\window-1.5.0\AndroidManifest.xml:26:9-28:40
+72            android:name="androidx.window.sidecar"
+72-->[androidx.window:window:1.5.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\76d45bac49d19b2fa4797e3e0adecf6e\transformed\window-1.5.0\AndroidManifest.xml:27:13-51
+73            android:required="false" />
+73-->[androidx.window:window:1.5.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\76d45bac49d19b2fa4797e3e0adecf6e\transformed\window-1.5.0\AndroidManifest.xml:28:13-37
+74
+75        <receiver
+75-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:34:9-52:20
+76            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+76-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:35:13-76
+77            android:directBootAware="false"
+77-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:36:13-44
+78            android:enabled="true"
+78-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:37:13-35
+79            android:exported="true"
+79-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:38:13-36
+80            android:permission="android.permission.DUMP" >
+80-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:39:13-57
+81            <intent-filter>
+81-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:40:13-42:29
+82                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+82-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:17-91
+82-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:25-88
+83            </intent-filter>
+84            <intent-filter>
+84-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:43:13-45:29
+85                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+85-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:17-85
+85-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:25-82
+86            </intent-filter>
+87            <intent-filter>
+87-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:46:13-48:29
+88                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+88-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:17-88
+88-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:25-85
+89            </intent-filter>
+90            <intent-filter>
+90-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:49:13-51:29
+91                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+91-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:17-95
+91-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\sojae\.gradle\caches\9.5.0\transforms\e00a3770200097b703b31c9974aabb11\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:25-92
+92            </intent-filter>
+93        </receiver>
+94    </application>
+95
+96</manifest>

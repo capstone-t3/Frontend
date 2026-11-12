@@ -1,6 +1,9 @@
 package com.example.capstone.ui.navigation
 
+import android.Manifest
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,21 +23,19 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.capstone.BuildConfig
-import com.example.capstone.debug.DebugBaselineSkipPanel
+import com.example.capstone.debug.DebugResetPanel
 import com.example.capstone.debug.DebugStressPanel
 import com.example.capstone.model.ChildProfile
 import com.example.capstone.model.DetectionAlert
 import com.example.capstone.model.DistressAnswer
 import com.example.capstone.model.RecordFilter
+import com.example.capstone.recording.ObservationRecordingService
 import com.example.capstone.ui.AppViewModel
 import com.example.capstone.ui.GuidanceState
 import com.example.capstone.ui.components.AppHeader
 import com.example.capstone.ui.components.MainTab
 import com.example.capstone.ui.components.ScreenLayout
-import com.example.capstone.model.BaselineStatus
 import com.example.capstone.ui.screens.AlertConfirmScreen
-import com.example.capstone.ui.screens.BASELINE_REQUIRED_SECONDS
-import com.example.capstone.ui.screens.BaselineMeasureScreen
 import com.example.capstone.ui.screens.FirstUseConsentScreen
 import com.example.capstone.ui.screens.LoginScreen
 import com.example.capstone.ui.screens.SignUpScreen
@@ -56,7 +57,6 @@ object Routes {
     const val LOGIN = "login"                // A2
     const val PAIRING = "pairing"            // A3 (워치 W1·W2)
     const val CONSENT = "consent"            // A4
-    const val BASELINE = "baseline"          // A5 (워치 W4)
     const val PROFILE = "profile"            // 01
     const val HOME = "home"                  // 02
     const val SESSION = "session"            // 03
@@ -82,6 +82,27 @@ fun AppNavHost(
     // 서버 오류 등 안내 메시지
     LaunchedEffect(Unit) {
         vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
+
+    // 관찰 세션 시작 전 마이크 권한 요청 → 허용되면 세션 동안 녹음
+    var afterMicPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            Toast.makeText(context, "마이크 권한이 없어 소리 녹음 없이 관찰해요.", Toast.LENGTH_SHORT).show()
+        }
+        afterMicPermission?.invoke()
+        afterMicPermission = null
+    }
+
+    fun startSessionWithRecording(onStarted: () -> Unit) {
+        if (ObservationRecordingService.hasMicPermission(context)) {
+            vm.startSession(onStarted)
+        } else {
+            afterMicPermission = { vm.startSession(onStarted) }
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     fun openAlert(alert: DetectionAlert) {
@@ -136,22 +157,25 @@ fun AppNavHost(
     }
 
     /**
-     * 처음 시작 흐름: A1 회원가입 → A3 워치 연결 → 01 아이 프로필 → A4 안내·동의 → A5 15분 측정 → 02 홈
+     * 처음 시작 흐름: A1 회원가입 → A3 워치 연결 → 01 아이 프로필 → A4 이용 동의 → 02 홈
      * 지금 상태에서 아직 안 끝난 첫 단계를 돌려준다.
      */
     fun firstRoute(): String = when {
         !vm.isLoggedIn -> Routes.SIGNUP
         !vm.isWatchPaired -> Routes.PAIRING
         !vm.hasChild -> Routes.PROFILE
-        !vm.hasConsent || (vm.baselineStartedAt == null && !vm.isBaselineDone) -> Routes.CONSENT
-        !vm.isBaselineDone -> Routes.BASELINE
+        !vm.hasConsent -> Routes.CONSENT
         else -> Routes.HOME
     }
 
     /** 처음 시작 흐름의 다음 단계로 (뒤로 가기로 이전 단계에 돌아가지 않도록 스택 정리) */
     fun advanceOnboarding() {
-        navController.navigate(firstRoute()) {
+        val target = firstRoute()
+        // 버튼 연타 등으로 두 번 불려도 같은 화면으로 또 이동하지 않게 (전환 중 스택이 비어 흰 화면이 됨)
+        if (navController.currentDestination?.route == target) return
+        navController.navigate(target) {
             popUpTo(navController.graph.id) { inclusive = true }
+            launchSingleTop = true
         }
     }
 
@@ -202,42 +226,7 @@ fun AppNavHost(
         composable(Routes.CONSENT) {
             FirstUseConsentScreen(
                 initiallyAgreed = vm.hasConsent,
-                onAgreeAndStart = { vm.agreeAndStartBaseline(::advanceOnboarding) },
-            )
-        }
-
-        // A5 — 워치 W4와 같은 시간
-        composable(Routes.BASELINE) {
-            var elapsed by remember { mutableLongStateOf(0L) }
-            val startedAt = vm.baselineStartedAt
-            LaunchedEffect(startedAt) {
-                while (startedAt != null) {
-                    elapsed = ((System.currentTimeMillis() - startedAt) / 1000).coerceAtLeast(0)
-                    if (elapsed >= BASELINE_REQUIRED_SECONDS) {
-                        vm.completeBaseline()
-                        break
-                    }
-                    delay(1000)
-                }
-            }
-            BaselineMeasureScreen(
-                elapsedSeconds = elapsed,
-                status = BaselineStatus(), // TODO: 워치에서 연결·착용·신호 품질 받기
-                onStartSession = {
-                    vm.startSession {
-                        navController.navigate(Routes.HOME) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                        }
-                        navController.navigate(Routes.SESSION)
-                    }
-                },
-                onStopMeasure = {
-                    vm.stopBaseline()
-                    advanceOnboarding() // → A4 에서 다시 시작
-                },
-                debugContent = if (BuildConfig.DEBUG) {
-                    { DebugBaselineSkipPanel(onSkip = vm::debugSkipBaseline) }
-                } else null,
+                onAgreeAndStart = { vm.agreeConsent(::advanceOnboarding) },
             )
         }
 
@@ -246,6 +235,7 @@ fun AppNavHost(
             val isEditing = vm.hasChild
             ProfileSetupScreen(
                 initialProfile = vm.profile ?: ChildProfile(),
+                isSaving = vm.isBusy,
                 onBack = if (isEditing) ({ navController.popBackStack() }) else null,
                 onSave = { saved ->
                     vm.saveProfile(saved) {
@@ -266,8 +256,8 @@ fun AppNavHost(
                 profile = vm.profile,
                 isObserving = vm.sessionId != null,
                 onStartSession = {
-                    // TODO: 손목 기기 연결 · 녹음 시작
-                    vm.startSession { navController.navigate(Routes.SESSION) }
+                    // TODO: 손목 기기 연결
+                    startSessionWithRecording { navController.navigate(Routes.SESSION) }
                 },
                 onOpenSession = { navController.navigate(Routes.SESSION) },
                 onSettingsClick = { selectTab(MainTab.SETTINGS) },
@@ -283,6 +273,16 @@ fun AppNavHost(
                 while (startedAt != null) {
                     elapsed = ((System.currentTimeMillis() - startedAt) / 1000).coerceAtLeast(0)
                     delay(1000)
+                }
+            }
+            // 이미 진행 중인 세션인데 마이크 권한이 없으면 여기서 요청 → 허용 시 녹음 시작
+            LaunchedEffect(vm.sessionId) {
+                if (vm.sessionId == null) return@LaunchedEffect
+                if (ObservationRecordingService.hasMicPermission(context)) {
+                    vm.ensureRecording()
+                } else {
+                    afterMicPermission = { vm.ensureRecording() }
+                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
             }
             ObservationSessionScreen(
@@ -384,6 +384,14 @@ fun AppNavHost(
             SettingsScreen(
                 onEditProfile = { navController.navigate(Routes.PROFILE) },
                 onTabSelect = ::selectTab,
+                debugContent = if (BuildConfig.DEBUG) {
+                    {
+                        DebugResetPanel(onReset = {
+                            vm.debugResetAll()
+                            advanceOnboarding() // → A1 회원가입
+                        })
+                    }
+                } else null,
             )
         }
     }

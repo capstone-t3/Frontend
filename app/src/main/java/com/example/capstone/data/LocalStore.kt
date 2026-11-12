@@ -38,22 +38,14 @@ class LocalStore(context: Context) {
         get() = prefs.getBoolean(KEY_CONSENT_AGREED, false)
         set(value) = prefs.edit { putBoolean(KEY_CONSENT_AGREED, value) }
 
-    /** A5 평소 상태 측정을 시작한 시각 (epoch ms) */
-    var baselineStartedAt: Long?
-        get() = prefs.getLong(KEY_BASELINE_STARTED_AT, -1).takeIf { it > 0 }
-        set(value) = prefs.edit { if (value == null) remove(KEY_BASELINE_STARTED_AT) else putLong(KEY_BASELINE_STARTED_AT, value) }
-
-    var baselineDone: Boolean
-        get() = prefs.getBoolean(KEY_BASELINE_DONE, false)
-        set(value) = prefs.edit { putBoolean(KEY_BASELINE_DONE, value) }
+    /** 저장된 값을 모두 지운다 (디버그: 처음부터 다시 시작) */
+    fun clear() = prefs.edit { clear() }
 
     private companion object {
         const val KEY_GUARDIAN_EMAIL = "guardian_email"
         const val KEY_GUARDIAN_NAME = "guardian_name"
         const val KEY_WATCH_PAIRED = "watch_paired"
         const val KEY_CONSENT_AGREED = "consent_agreed"
-        const val KEY_BASELINE_STARTED_AT = "baseline_started_at"
-        const val KEY_BASELINE_DONE = "baseline_done"
         const val KEY_CHILD_ID = "child_id"
         const val KEY_SESSION_ID = "session_id"
         const val KEY_SESSION_STARTED_AT = "session_started_at"

@@ -1,10 +1,14 @@
 package com.example.capstone.data.remote
 
 import com.example.capstone.BuildConfig
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -79,7 +83,16 @@ interface CapstoneApi {
     suspend fun uploadIncidentAudio(
         @Path("eventId") eventId: Long,
         @Part file: MultipartBody.Part,
-        @Query("clipStartOffsetMs") clipStartOffsetMs: Long? = null,
+        @Query("clipStartOffsetMs") clipStartOffsetMs: Long,
+    ): EventDetailResponse
+
+    /** 감지 전후 녹음 파일 + 녹음 구간 정보 (metadata 는 [ApiClient.jsonPart] 로 만든다) */
+    @Multipart
+    @POST("events/{eventId}/audio/recordings")
+    suspend fun uploadIncidentRecording(
+        @Path("eventId") eventId: Long,
+        @Part file: MultipartBody.Part,
+        @Part("metadata") metadata: RequestBody,
     ): EventDetailResponse
 
     @GET("events/{eventId}/audio")
@@ -88,9 +101,27 @@ interface CapstoneApi {
     @POST("events/{eventId}/audio/retry")
     suspend fun retryIncidentAudio(@Path("eventId") eventId: Long): EventDetailResponse
 
+    /** 녹음에서 분석한 주변 환경 소리 결과 (형식이 정해지지 않은 JSON) */
+    @GET("events/{eventId}/audio/environment")
+    suspend fun getEnvironmentalAudio(@Path("eventId") eventId: Long): JsonElement
+
+    @POST("events/{eventId}/audio/environment/retry")
+    suspend fun retryEnvironmentalAudio(@Path("eventId") eventId: Long): EventDetailResponse
+
     // ── 대응 가이드 (07/08) ──
     @GET("events/{eventId}/guidance")
     suspend fun getGuidance(@Path("eventId") eventId: Long): GuidanceResponse
+
+    /** 가이드 생성 요청. regenerate=true 면 이미 있어도 새로 만든다 */
+    @POST("events/{eventId}/guidance")
+    suspend fun generateGuidance(
+        @Path("eventId") eventId: Long,
+        @Query("regenerate") regenerate: Boolean = false,
+    ): GuidanceResponse
+
+    /** 가이드 생성 작업 상태 (PROCESSING / COMPLETED / FAILED) */
+    @GET("events/{eventId}/guidance/generation")
+    suspend fun getGuidanceGeneration(@Path("eventId") eventId: Long): GenerationResponse
 
     // ── 대응 결과 (09) ──
     @POST("events/{eventId}/feedback")
@@ -112,6 +143,12 @@ object ApiClient {
         coerceInputValues = true
     }
 
+    val jsonMediaType = "application/json".toMediaType()
+
+    /** multipart 안에 JSON 파트로 넣을 본문 */
+    inline fun <reified T> jsonPart(value: T): RequestBody =
+        json.encodeToString(value).toRequestBody(jsonMediaType)
+
     val api: CapstoneApi by lazy {
         val okHttp = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -126,7 +163,7 @@ object ApiClient {
         Retrofit.Builder()
             .baseUrl(BuildConfig.API_BASE_URL)
             .client(okHttp)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .addConverterFactory(json.asConverterFactory(jsonMediaType))
             .build()
             .create(CapstoneApi::class.java)
     }

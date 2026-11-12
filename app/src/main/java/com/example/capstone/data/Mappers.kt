@@ -153,5 +153,6 @@ fun CandidateResponse.toUi(index: Int): ActionCandidate = ActionCandidate(
     title = title.orEmpty(),
     description = description.orEmpty(),
     evidence = sources.mapNotNull { it.title?.takeIf(String::isNotBlank) }.distinct().joinToString(", "),
-    condition = sources.mapNotNull { it.section?.takeIf(String::isNotBlank) }.distinct().joinToString(", "),
+    condition = applicableWhen?.takeIf { it.isNotBlank() }
+        ?: sources.mapNotNull { it.section?.takeIf(String::isNotBlank) }.distinct().joinToString(", "),
 )

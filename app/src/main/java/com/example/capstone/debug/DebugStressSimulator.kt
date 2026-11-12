@@ -38,9 +38,9 @@ fun DebugStressPanel(
     }
 }
 
-/** [디버그] A5 평소 상태 측정 15분을 기다리지 않고 끝난 상태로 만들기 */
+/** [디버그] 기기에 저장된 진행 상태를 지우고 A1 회원가입부터 다시 보기 */
 @Composable
-fun DebugBaselineSkipPanel(onSkip: () -> Unit) {
+fun DebugResetPanel(onReset: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -48,7 +48,8 @@ fun DebugBaselineSkipPanel(onSkip: () -> Unit) {
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("[디버그] 화면 흐름 확인용", style = AppType.captionMedium.copy(color = RecordingRed))
-        SecondaryButton(text = "15분 측정 건너뛰기", onClick = onSkip)
+        Text("[디버그] 처음 시작 흐름 다시 보기", style = AppType.captionMedium.copy(color = RecordingRed))
+        SecondaryButton(text = "처음부터 다시 시작", onClick = onReset)
+        Text("회원가입·워치 연결·프로필·동의 상태를 기기에서 지워요. 서버 기록은 남아 있어요.", style = AppType.caption)
     }
 }

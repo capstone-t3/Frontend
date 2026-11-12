@@ -97,6 +97,15 @@ data class SignalReceptionResponse(
 data class AnalysisStatusResponse(
     val status: String? = null,
     val lastActualResultAt: String? = null,
+    val lastDummyResult: DummyResultResponse? = null,
+)
+
+@Serializable
+data class DummyResultResponse(
+    val resultId: String? = null,
+    val receivedAt: String? = null,
+    val state: String? = null,
+    val isDummy: Boolean? = null,
 )
 
 // ───────── 감지 이벤트 ─────────
@@ -129,7 +138,7 @@ data class EventDetailResponse(
     val actualResponse: String? = null,
     val outcome: String? = null,
     val guardianContext: String? = null,
-    /** DISTRESS_CONFIRMED / FALSE_ALARM */
+    /** DISTRESS_CONFIRMED / FALSE_ALARM / UNCERTAIN */
     val initialConfirmation: String? = null,
     val initiallyConfirmedAt: String? = null,
     val incidentAudio: AiRecordResponse? = null,
@@ -138,7 +147,10 @@ data class EventDetailResponse(
     val guidance: GuidanceResponse? = null,
 )
 
-/** status: PROCESSING / COMPLETED / FAILED, confirmation: PENDING / MATCHED / NOT_MATCHED */
+/**
+ * status: WAITING_CONFIRMATION / QUEUED / SKIPPED / PROCESSING / COMPLETED / FAILED
+ * confirmation: PENDING / MATCHED / NOT_MATCHED
+ */
 @Serializable
 data class AiRecordResponse(
     val id: Long? = null,
@@ -158,9 +170,16 @@ data class AiRecordResponse(
     val confirmation: String? = null,
     val confirmedAt: String? = null,
     val current: Boolean? = null,
+    val environmentalAudio: JsonElement? = null,
+    val situationInput: JsonElement? = null,
+    val recordingStartedAt: String? = null,
+    val recordingEndedAt: String? = null,
+    val uploadedAt: String? = null,
+    val processingStartedAt: String? = null,
+    val declaredWindowComplete: Boolean? = null,
 )
 
-/** DISTRESS_CONFIRMED / FALSE_ALARM */
+/** DISTRESS_CONFIRMED / FALSE_ALARM / UNCERTAIN */
 @Serializable
 data class EventConfirmationRequest(val confirmation: String)
 
@@ -169,6 +188,14 @@ data class SituationConfirmationRequest(val situationId: Long, val matches: Bool
 
 @Serializable
 data class EventContextUpdateRequest(val guardianContext: String)
+
+/** POST /events/{eventId}/audio/recordings 의 metadata 파트 */
+@Serializable
+data class IncidentRecordingRequest(
+    val sessionId: Long,
+    val recordingStartedAt: String,
+    val recordingEndedAt: String,
+)
 
 // ───────── 대응 가이드 ─────────
 
@@ -179,6 +206,20 @@ data class GuidanceResponse(
     val status: String? = null,
     val candidates: List<CandidateResponse> = emptyList(),
     val withheldReason: String? = null,
+    val summary: String? = null,
+    /** 보호자에게 더 물어볼 질문 */
+    val questions: List<String> = emptyList(),
+    val generatedAt: String? = null,
+)
+
+/** GET /events/{eventId}/guidance/generation. status: PROCESSING / COMPLETED / FAILED */
+@Serializable
+data class GenerationResponse(
+    val id: Long? = null,
+    val status: String? = null,
+    val failureCode: String? = null,
+    val createdAt: String? = null,
+    val completedAt: String? = null,
 )
 
 @Serializable
@@ -187,6 +228,8 @@ data class CandidateResponse(
     val title: String? = null,
     val description: String? = null,
     val sources: List<SourceResponse> = emptyList(),
+    /** 적용 조건 */
+    val applicableWhen: String? = null,
 )
 
 @Serializable
@@ -194,6 +237,11 @@ data class SourceResponse(
     val title: String? = null,
     val url: String? = null,
     val section: String? = null,
+    val sourceType: String? = null,
+    val referenceId: String? = null,
+    val quote: String? = null,
+    val pdfPages: JsonElement? = null,
+    val translationStatus: String? = null,
 )
 
 // ───────── 대응 결과(피드백) ─────────

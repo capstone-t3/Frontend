@@ -27,6 +27,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:testOnly="true"
         android:theme="@android:style/Theme.DeviceDefault" >
 
         <!-- 워치가 서버와 직접 통신해서 연결(페어링 코드)하므로 단독 실행 가능 -->

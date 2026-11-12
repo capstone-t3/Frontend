@@ -16,12 +16,15 @@ import com.example.capstone.ui.theme.CapstoneTheme
 fun SettingsScreen(
     onEditProfile: () -> Unit,
     onTabSelect: (MainTab) -> Unit,
+    /** 디버그 빌드에서만 넘겨주는 테스트 도구 */
+    debugContent: (@Composable () -> Unit)? = null,
 ) {
     ScreenLayout(
         header = { AppHeader(title = "설정") },
         bottomBar = { BottomTabBar(selected = MainTab.SETTINGS, onSelect = onTabSelect) },
     ) {
         SecondaryButton(text = "아이 프로필 수정", onClick = onEditProfile)
+        debugContent?.invoke()
     }
 }
 

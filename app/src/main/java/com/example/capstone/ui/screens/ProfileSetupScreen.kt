@@ -45,6 +45,8 @@ fun ProfileSetupScreen(
     initialProfile: ChildProfile,
     onSave: (ChildProfile) -> Unit,
     onBack: (() -> Unit)? = null,
+    /** 서버에 저장하는 중이면 버튼을 막아 두 번 저장되지 않게 */
+    isSaving: Boolean = false,
 ) {
     var profile by remember { mutableStateOf(initialProfile) }
 
@@ -53,9 +55,9 @@ fun ProfileSetupScreen(
         contentSpacing = 10.dp,
         bottomButtons = {
             PrimaryButton(
-                text = "저장하고 시작하기",
+                text = if (isSaving) "저장 중…" else "저장하고 시작하기",
                 // 서버 필수값: 이름, 의사소통 방식 1개 이상
-                enabled = profile.name.isNotBlank() && profile.communicationMethods.isNotEmpty(),
+                enabled = !isSaving && profile.name.isNotBlank() && profile.communicationMethods.isNotEmpty(),
                 onClick = { onSave(profile) },
             )
         },

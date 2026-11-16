@@ -34,7 +34,8 @@ object AacWriter {
         var track = -1
         val info = MediaCodec.BufferInfo()
         try {
-            while (true) {
+            var outputDone = false
+            while (!outputDone) {
                 if (!inputDone) {
                     val inIndex = codec.dequeueInputBuffer(TIMEOUT_US)
                     if (inIndex >= 0) {
@@ -52,22 +53,27 @@ object AacWriter {
                         }
                     }
                 }
-                val outIndex = codec.dequeueOutputBuffer(info, TIMEOUT_US)
-                when {
-                    outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                // 나와 있는 출력을 모두 꺼낸다 (입력이 남아 있으면 기다리지 않음)
+                while (true) {
+                    val outIndex = codec.dequeueOutputBuffer(info, if (inputDone) TIMEOUT_US else 0L)
+                    if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER) break
+                    if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         track = muxer.addTrack(codec.outputFormat)
                         muxer.start()
+                        continue
                     }
-                    outIndex >= 0 -> {
-                        val out = codec.getOutputBuffer(outIndex)!!
-                        val isConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
-                        if (!isConfig && info.size > 0 && track >= 0) {
-                            out.position(info.offset)
-                            out.limit(info.offset + info.size)
-                            muxer.writeSampleData(track, out, info)
-                        }
-                        codec.releaseOutputBuffer(outIndex, false)
-                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                    if (outIndex < 0) continue
+                    val out = codec.getOutputBuffer(outIndex)!!
+                    val isConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
+                    if (!isConfig && info.size > 0 && track >= 0) {
+                        out.position(info.offset)
+                        out.limit(info.offset + info.size)
+                        muxer.writeSampleData(track, out, info)
+                    }
+                    codec.releaseOutputBuffer(outIndex, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                        outputDone = true
+                        break
                     }
                 }
             }

@@ -27,10 +27,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.capstone.model.DetectionAlert
 import com.example.capstone.model.DistressAnswer
+import com.example.capstone.model.SignalTrend
 import com.example.capstone.ui.components.AppHeader
 import com.example.capstone.ui.components.ChipFlow
 import com.example.capstone.ui.components.PrimaryButton
 import com.example.capstone.ui.components.ScreenLayout
+import com.example.capstone.ui.components.SignalTrendCard
 import com.example.capstone.ui.theme.AlertBg
 import com.example.capstone.ui.theme.AlertBorder
 import com.example.capstone.ui.theme.AppType
@@ -44,6 +46,8 @@ import com.example.capstone.ui.theme.SurfaceWhite
 fun AlertConfirmScreen(
     alert: DetectionAlert,
     onNext: (DistressAnswer) -> Unit,
+    /** 감지 전후 생체신호 변화. 없으면(앱 재시작 등) 그래프를 숨긴다 */
+    trend: SignalTrend? = null,
 ) {
     var answer by remember { mutableStateOf<DistressAnswer?>(null) }
 
@@ -58,6 +62,8 @@ fun AlertConfirmScreen(
         },
     ) {
         AlertBanner(alert)
+
+        if (trend != null) SignalTrendCard(trend)
 
         if (alert.signals.isNotEmpty()) {
             Text("감지된 신호", style = AppType.label)

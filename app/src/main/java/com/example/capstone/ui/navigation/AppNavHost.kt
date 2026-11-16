@@ -23,8 +23,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.capstone.BuildConfig
+import com.example.capstone.debug.DebugAiPanel
 import com.example.capstone.debug.DebugResetPanel
 import com.example.capstone.debug.DebugStressPanel
+import com.example.capstone.debug.ReplayPlayer
+import com.example.capstone.debug.ReplayStatusPanel
 import com.example.capstone.model.ChildProfile
 import com.example.capstone.model.DetectionAlert
 import com.example.capstone.model.DistressAnswer
@@ -288,12 +291,15 @@ fun AppNavHost(
             ObservationSessionScreen(
                 elapsedSeconds = elapsed,
                 status = vm.sessionStatus,
+                // 감지로 관찰이 끝났으면(세션 없음) 녹음도 끝난 것으로 표시
+                recording = vm.sessionId != null && !vm.recordingStopped,
                 onBack = { navController.popBackStack() },
                 onEndSession = {
                     vm.endSession { navController.popBackStack(Routes.HOME, inclusive = false) }
                 },
                 debugContent = if (BuildConfig.DEBUG) {
                     {
+                        if (ReplayPlayer.ENABLED) ReplayStatusPanel(vm.replayProgress)
                         DebugStressPanel(
                             onSendNotification = { vm.debugCreateEvent(openDirectly = false) {} },
                             onOpenDirectly = { vm.debugCreateEvent(openDirectly = true, onOpen = ::openAlert) },
@@ -307,11 +313,14 @@ fun AppNavHost(
         composable(Routes.ALERT) {
             AlertConfirmScreen(
                 alert = vm.currentAlert,
+                trend = vm.signalTrends[vm.currentAlert.eventId],
                 onNext = { answer ->
                     vm.answerAlert(answer) {
                         when (answer) {
                             DistressAnswer.LOOKS_DISTRESSED -> navController.navigate(Routes.SITUATION)
-                            DistressAnswer.NOT_DISTRESSED -> navController.popBackStack()
+                            // 감지되면 관찰이 끝나므로, 관찰 화면이 아니라 홈으로
+                            DistressAnswer.NOT_DISTRESSED ->
+                                if (vm.sessionId == null) goHome() else navController.popBackStack()
                         }
                     }
                 },
@@ -322,6 +331,7 @@ fun AppNavHost(
         composable(Routes.SITUATION) {
             SituationInputScreen(
                 aiSummary = vm.aiSummary,
+                isSummaryLoading = vm.isSummaryLoading,
                 transcript = vm.situationTranscript,
                 onTranscriptChange = { vm.situationTranscript = it },
                 onShowCandidates = {
@@ -386,6 +396,7 @@ fun AppNavHost(
                 onTabSelect = ::selectTab,
                 debugContent = if (BuildConfig.DEBUG) {
                     {
+                        DebugAiPanel()
                         DebugResetPanel(onReset = {
                             vm.debugResetAll()
                             advanceOnboarding() // → A1 회원가입

@@ -1,6 +1,7 @@
 package com.example.capstone.ui
 
 import android.app.Application
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,12 +23,15 @@ import com.example.capstone.data.toAlert
 import com.example.capstone.data.toRecord
 import com.example.capstone.data.toRequest
 import com.example.capstone.data.toUi
+import com.example.capstone.debug.ReplayPlayer
 import com.example.capstone.model.ActionCandidate
 import com.example.capstone.model.ChildProfile
 import com.example.capstone.model.DetectionAlert
 import com.example.capstone.model.DistressAnswer
 import com.example.capstone.model.RecordItem
 import com.example.capstone.model.SessionStatus
+import com.example.capstone.model.SignalPoint
+import com.example.capstone.model.SignalTrend
 import com.example.capstone.notification.StressAlertNotifier
 import com.example.capstone.recording.ObservationRecordingService
 import kotlinx.coroutines.CancellationException
@@ -36,6 +40,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
+import kotlin.math.sqrt
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 import java.io.IOException
@@ -74,18 +79,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var sessionStartedAt by mutableStateOf(store.sessionStartedAt)
         private set
+    /** 스트레스 알림이 가서 이번 세션의 녹음이 끝났는지 */
+    var recordingStopped by mutableStateOf(store.recordingStopped)
+        private set
     var sessionStatus by mutableStateOf(SessionStatus())
         private set
     private var sessionJob: Job? = null
     private val seenEventIds = mutableSetOf<Long>()
 
-    /** 앱이 켜져 있는데 알림 권한이 없을 때, 알림 대신 바로 04 로 보내기 위한 값 */
+    /** [데모] 기록 재생(replay_S2.json → AI 서버 /predict) 진행 상황 */
+    var replayProgress by mutableStateOf<ReplayPlayer.Progress?>(null)
+        private set
+    private var replayJob: Job? = null
+
+    /** 이번 관찰 세션에서 받은 윈도우들 (생체신호 + AI 판단). 알림 때 잘라서 [signalTrends] 로 넘긴다 */
+    private val signalHistory = mutableListOf<SignalPoint>()
+
+    /** 감지 이벤트 ID → 감지 전후 생체신호 변화 (04 그래프). 앱 메모리에만 있음 */
+    var signalTrends by mutableStateOf<Map<Long, SignalTrend>>(emptyMap())
+        private set
+
+    /** 새 감지 → 앱 화면에서 바로 04 로 보내기 위한 값 (알림과 별개) */
     var incomingAlert by mutableStateOf<DetectionAlert?>(null)
         private set
 
     // ── 감지 → 대응 흐름 ──
     var currentAlert by mutableStateOf(DetectionAlert())
     var aiSummary by mutableStateOf<String?>(null)
+        private set
+    /** 06: 녹음 음성 인식·상황 정리가 아직 진행 중 */
+    var isSummaryLoading by mutableStateOf(false)
         private set
     var situationTranscript by mutableStateOf("")
     var situationSummary by mutableStateOf<String?>(null)
@@ -207,9 +230,108 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.sessionStartedAt = startedAt
         sessionId = res.sessionId
         sessionStartedAt = startedAt
+        updateRecordingStopped(false)
         startSessionPolling()
         ensureRecording()
+        if (ReplayPlayer.ENABLED) startReplay()
         onStarted()
+    }
+
+    /**
+     * [데모] 손목 기기 대신 기록된 윈도우를 AI 서버로 재생.
+     * alert=true 가 처음 나오면 백엔드에 감지 이벤트를 만들고 → 녹음 끊어 보내고 → 보호자 알림 (04~09 흐름).
+     * 세션 종료(clearSessionLocal)에서 취소된다.
+     */
+    private fun startReplay() {
+        replayJob?.cancel()
+        replayProgress = null
+        signalHistory.clear()
+        replayJob = viewModelScope.launch {
+            try {
+                ReplayPlayer.run(
+                    context = getApplication(),
+                    onProgress = {
+                        replayProgress = it
+                        signalHistory += SignalPoint(it.hrMean, it.edaMean, it.accMean, it.accStd, it.probStress, it.status, it.alert)
+                    },
+                    onAlert = { onAiAlert() },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("Replay", "재생 실패", e)
+                replayProgress = (replayProgress ?: ReplayPlayer.Progress(0, 0, "", null, false, false))
+                    .copy(error = "${e.javaClass.simpleName}: ${e.message}")
+                send("AI 서버 재생 실패: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** AI 서버가 alert=true → 백엔드 감지 이벤트 생성 → 감지 처리(녹음 전송·알림·관찰 종료) */
+    private suspend fun onAiAlert() {
+        val sid = sessionId ?: return
+        val event = try {
+            api.createEvent(sid, EventCreateRequest(detectedAt = nowForServer()))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("Replay", "감지 이벤트 생성 실패", e)
+            notify(e)
+            return
+        }
+        signalTrends = signalTrends + (event.eventId to buildSignalTrend())
+        handleDetection(event.eventId, event.detectedAt, event.toAlert())
+    }
+
+    /** 알림 직전 [TREND_MINUTES]분 + 알림 시점. 평소 범위는 이번 세션의 normal 윈도우 전체로 계산 */
+    private fun buildSignalTrend(): SignalTrend {
+        val normal = signalHistory.filter { it.status == "normal" }
+        fun range(values: List<Double>): ClosedFloatingPointRange<Double>? {
+            if (values.size < 3) return null
+            val mean = values.average()
+            val sd = sqrt(values.sumOf { (it - mean) * (it - mean) } / values.size)
+            return (mean - sd)..(mean + sd)
+        }
+        return SignalTrend(
+            points = signalHistory.takeLast(TREND_MINUTES + 1),
+            hrNormal = range(normal.mapNotNull { it.hrMean }),
+            edaNormal = range(normal.mapNotNull { it.edaMean }),
+            accStdNormal = range(normal.mapNotNull { it.accStd }),
+        )
+    }
+
+    /**
+     * 스트레스 감지 시 공통 처리:
+     * 감지 직전 녹음을 잘라 서버로 보내고 → 보호자 알림(+04 화면) → 관찰 세션 종료.
+     * 녹음 업로드는 서비스가 세션 종료와 관계없이 끝까지 진행한다.
+     */
+    private suspend fun handleDetection(
+        eventId: Long,
+        detectedAt: String?,
+        alert: DetectionAlert,
+        openDirectly: ((DetectionAlert) -> Unit)? = null,
+    ) {
+        seenEventIds += eventId // 폴링에서 같은 이벤트로 또 알리지 않게
+        captureAudio(eventId, detectedAt)
+        if (openDirectly != null) openDirectly(alert) else deliverAlert(alert)
+        endSessionAfterDetection()
+    }
+
+    /** 감지 후 관찰 종료: 서버 세션 종료(실패해도 로컬은 정리) → 타이머·폴링·재생·녹음 정리 */
+    private suspend fun endSessionAfterDetection() {
+        val sid = sessionId ?: return
+        val childId = store.childId
+        if (childId != null) {
+            try {
+                api.endSession(childId, sid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Session", "감지 후 세션 종료 실패 (로컬만 정리)", e)
+            }
+        }
+        // 이 함수를 부른 폴링/재생 코루틴도 여기서 취소된다
+        clearSessionLocal()
     }
 
     fun endSession(onEnded: () -> Unit) = runBusy {
@@ -227,28 +349,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         onEnded()
     }
 
-    /** 관찰 세션 중이면 녹음 서비스를 켠다 (마이크 권한이 없으면 아무것도 안 함) */
+    /**
+     * 관찰 세션 중이면 녹음 서비스를 켠다 (마이크 권한이 없으면 아무것도 안 함).
+     * 스트레스 알림이 가서 녹음이 끝난 세션이면 다시 켜지 않는다.
+     */
     fun ensureRecording() {
         val sid = sessionId ?: return
+        if (recordingStopped) return
         ObservationRecordingService.start(getApplication(), sid, sessionStartedAt ?: 0L)
     }
 
-    /** 감지 이벤트 전후 녹음을 서버로 보내도록 녹음 서비스에 알림 */
+    private fun updateRecordingStopped(value: Boolean) {
+        recordingStopped = value
+        store.recordingStopped = value
+    }
+
+    /**
+     * 감지 이벤트 직전 녹음을 서버로 보내고 녹음을 끝낸다 (알림이 가면 녹음 종료).
+     * 이미 녹음이 끝난 세션이면 보낼 새 녹음이 없으므로 아무것도 안 함.
+     */
     private fun captureAudio(eventId: Long, detectedAt: String?) {
+        if (recordingStopped) return
         val millis = parseServerTime(detectedAt)
             ?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
             ?: System.currentTimeMillis()
         ObservationRecordingService.captureEvent(getApplication(), eventId, millis)
+        updateRecordingStopped(true)
     }
 
     private fun clearSessionLocal() {
         ObservationRecordingService.stop(getApplication())
         sessionJob?.cancel()
         sessionJob = null
+        replayJob?.cancel()
+        replayJob = null
+        replayProgress = null
         store.sessionId = null
         store.sessionStartedAt = null
         sessionId = null
         sessionStartedAt = null
+        updateRecordingStopped(false)
         sessionStatus = SessionStatus()
         seenEventIds.clear()
     }
@@ -269,13 +409,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         clearSessionLocal() // 서버에서 세션이 끝남
                         return@launch
                     }
-                    api.getSessionEvents(sid)
+                    val newEvents = api.getSessionEvents(sid)
                         .filter { it.eventId !in seenEventIds && it.status in NEW_EVENT_STATUSES }
-                        .forEach {
-                            seenEventIds += it.eventId
-                            captureAudio(it.eventId, it.detectedAt)
-                            deliverAlert(it.toAlert())
-                        }
+                    newEvents.forEach { seenEventIds += it.eventId }
+                    // 새 감지 → 녹음 전송·알림·관찰 종료 (이 폴링도 같이 끝남)
+                    newEvents.firstOrNull()?.let {
+                        handleDetection(it.eventId, it.detectedAt, it.toAlert())
+                        return@launch
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: HttpException) {
@@ -291,10 +432,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 알림을 띄우고(앱이 백그라운드여도 보이게), 앱 화면으로도 바로 04 확인 요청을 연다.
+     * 앱이 백그라운드면 다시 열었을 때 04 로 이동한다.
+     */
     private fun deliverAlert(alert: DetectionAlert) {
-        if (!StressAlertNotifier.show(getApplication(), alert)) {
-            incomingAlert = alert
-        }
+        StressAlertNotifier.show(getApplication(), alert)
+        incomingAlert = alert
     }
 
     fun onIncomingAlertHandled() {
@@ -305,10 +449,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun debugCreateEvent(openDirectly: Boolean, onOpen: (DetectionAlert) -> Unit) = runBusy {
         val sid = sessionId ?: error("관찰 세션이 없어요.")
         val event = api.createEvent(sid, EventCreateRequest(detectedAt = nowForServer()))
-        seenEventIds += event.eventId
-        captureAudio(event.eventId, event.detectedAt)
-        val alert = event.toAlert()
-        if (openDirectly) onOpen(alert) else deliverAlert(alert)
+        handleDetection(event.eventId, event.detectedAt, event.toAlert(), onOpen.takeIf { openDirectly })
     }
 
     // ───────────────────────── 04 확인 요청 ─────────────────────────
@@ -335,16 +476,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         onDone()
     }
 
-    /** 06: AI 상황 정리가 끝날 때까지 이벤트를 다시 조회 */
+    /**
+     * 06: AI 상황 정리가 끝날 때까지 이벤트를 다시 조회.
+     * 5분 녹음은 음성 인식(STT)만 1분 넘게 걸리므로 최대 [SUMMARY_POLL_COUNT]번(약 3분)까지 기다린다.
+     */
     private fun watchSituation(eventId: Long) {
         incidentJob?.cancel()
         incidentJob = viewModelScope.launch {
-            repeat(SITUATION_POLL_COUNT) {
-                if (aiSummary != null) return@launch
-                delay(POLL_SHORT_MS)
-                val event = runCatching { api.getEvent(eventId) }.getOrNull() ?: return@repeat
-                aiSummary = event.situationText()
-                if (event.situation?.status in SITUATION_FINAL_STATUSES) return@launch
+            isSummaryLoading = aiSummary == null
+            try {
+                repeat(SUMMARY_POLL_COUNT) {
+                    if (aiSummary != null) return@launch
+                    delay(POLL_SHORT_MS)
+                    val event = runCatching { api.getEvent(eventId) }.getOrNull() ?: return@repeat
+                    aiSummary = event.situationText()
+                    val audioPending = event.incidentAudio?.status in AUDIO_PENDING_STATUSES
+                    val situationPending = event.situation?.status in SITUATION_PENDING_STATUSES
+                    // 녹음도 없고 정리 중인 것도 없으면 더 기다릴 필요 없음
+                    if (aiSummary == null && !audioPending && !situationPending) return@launch
+                }
+            } finally {
+                isSummaryLoading = false
             }
         }
     }
@@ -412,6 +564,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     api.generateGuidance(eventId, regenerate)
                 } catch (e: HttpException) {
                     if (e.code() in 400..499) null else throw e // 이미 생성 중 등 → 조회로 확인
+                } catch (e: java.net.SocketTimeoutException) {
+                    null // 생성이 60초를 넘겨도 서버는 계속 만들고 있음 → 조회로 확인
                 }
                 guidanceRequestedFor = eventId
                 if (applyGuidance(requested)) return@launch
@@ -543,7 +697,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val NEW_EVENT_STATUSES = setOf("DETECTED", "ANALYZING", "AWAITING_CONFIRMATION")
         /** AI 상황 정리가 아직 진행 중인 상태 */
         val SITUATION_PENDING_STATUSES = setOf("QUEUED", "PROCESSING")
-        /** 더 기다려도 결과가 바뀌지 않는 상태 */
-        val SITUATION_FINAL_STATUSES = setOf("FAILED", "SKIPPED")
+        /** 녹음 처리(음성 인식 → 상황 정리)가 아직 안 끝난 상태 */
+        val AUDIO_PENDING_STATUSES = setOf("WAITING_CONFIRMATION", "QUEUED", "PROCESSING")
+        const val SUMMARY_POLL_COUNT = 90 // 약 3분
     }
 }
+
+/** 04 그래프에 보여줄 알림 직전 구간 (분 = 윈도우 수) */
+private const val TREND_MINUTES = 15

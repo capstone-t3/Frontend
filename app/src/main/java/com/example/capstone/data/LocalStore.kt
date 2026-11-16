@@ -19,6 +19,11 @@ class LocalStore(context: Context) {
         get() = prefs.getLong(KEY_SESSION_STARTED_AT, -1).takeIf { it > 0 }
         set(value) = prefs.edit { if (value == null) remove(KEY_SESSION_STARTED_AT) else putLong(KEY_SESSION_STARTED_AT, value) }
 
+    /** 이번 세션에서 스트레스 알림이 가서 녹음을 끝냈는지 (앱을 다시 켜도 다시 녹음하지 않도록) */
+    var recordingStopped: Boolean
+        get() = prefs.getBoolean(KEY_RECORDING_STOPPED, false)
+        set(value) = prefs.edit { putBoolean(KEY_RECORDING_STOPPED, value) }
+
     // ── 처음 시작 흐름 (A1~A5) ──
     // TODO: 회원가입/로그인/워치 연결 API가 생기면 토큰·기기 ID 저장으로 바꾸기
 
@@ -49,5 +54,6 @@ class LocalStore(context: Context) {
         const val KEY_CHILD_ID = "child_id"
         const val KEY_SESSION_ID = "session_id"
         const val KEY_SESSION_STARTED_AT = "session_started_at"
+        const val KEY_RECORDING_STOPPED = "recording_stopped"
     }
 }

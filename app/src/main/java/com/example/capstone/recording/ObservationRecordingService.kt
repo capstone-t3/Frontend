@@ -38,8 +38,9 @@ import java.time.Instant
 
 /**
  * 관찰 세션 동안 폰 마이크로 계속 녹음한다 (최근 [BUFFER_SECONDS]초만 메모리에 보관).
- * 감지 이벤트가 생기면 감지 직전 [PRE_MS](5분) + 감지 후 [POST_MS] 구간을 m4a(AAC) 로 잘라
- * POST /events/{eventId}/audio/recordings 로 올린다.
+ * 감지 이벤트가 생기면 감지 직전 최대 [PRE_MS](5분) + 감지 후 [POST_MS] 구간을 m4a(AAC) 로 잘라
+ * POST /events/{eventId}/audio/recordings 로 올리고, 녹음을 끝낸다 (알림이 가면 녹음 종료).
+ * 그 뒤로는 세션이 끝날 때까지 다시 녹음하지 않는다 (AppViewModel.recordingStopped).
  *
  * 시작/종료: [start] / [stop], 이벤트 녹음 요청: [captureEvent]
  */
@@ -69,7 +70,8 @@ class ObservationRecordingService : Service() {
             ACTION_CAPTURE -> {
                 val eventId = intent.getLongExtra(EXTRA_EVENT_ID, -1)
                 val detectedAt = intent.getLongExtra(EXTRA_DETECTED_AT, System.currentTimeMillis())
-                if (eventId > 0) scheduleCapture(eventId, detectedAt)
+                // 녹음이 이미 끝났으면(앞선 알림) 올릴 새 녹음이 없음
+                if (eventId > 0 && audioRecord != null) scheduleCapture(eventId, detectedAt)
             }
             ACTION_STOP -> stopAll()
         }
@@ -160,6 +162,8 @@ class ObservationRecordingService : Service() {
             // 감지 후 POST_MS 만큼 더 녹음될 때까지 기다림 (세션이 끝나면 그때까지 녹음된 만큼만)
             val waitUntil = detectedAt + POST_MS
             while (isActive && audioRecord != null && System.currentTimeMillis() < waitUntil) delay(500)
+            // 스트레스 알림이 가면 녹음 종료 (메모리의 녹음은 남아 있어서 아래에서 잘라 올림)
+            stopRecording()
             // 녹음 구간은 [세션 시작, 감지 시각] 안이어야 함 (기기·서버 시계 차이를 감안해 여유를 둠)
             val from = maxOf(detectedAt - PRE_MS, sessionStartedAtMs + CLOCK_MARGIN_MS)
             uploadClip(eventId, sid, from, waitUntil)
@@ -177,9 +181,17 @@ class ObservationRecordingService : Service() {
             Log.w(TAG, "event $eventId: 녹음된 구간이 없어요")
             return
         }
-        val file = File(cacheDir, "event_$eventId.m4a")
+        // cacheDir 은 저장 공간이 부족하면 시스템이 언제든 지울 수 있어서(실제로 업로드 직전에 지워짐) filesDir 사용
+        val dir = File(filesDir, "recordings").apply { mkdirs() }
+        val file = File(dir, "event_$eventId.m4a")
         try {
+            val t0 = System.currentTimeMillis()
             AacWriter.write(file, clip.samples, SAMPLE_RATE)
+            Log.i(
+                TAG,
+                "event $eventId: 압축 ${System.currentTimeMillis() - t0}ms " +
+                    "(${clip.samples.size / SAMPLE_RATE}초, WAV ${clip.samples.size * 2 / 1024}KB → m4a ${file.length() / 1024}KB)",
+            )
         } catch (e: Exception) {
             Log.e(TAG, "event $eventId: 인코딩 실패", e)
             file.delete()
@@ -233,7 +245,7 @@ class ObservationRecordingService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_alert)
             .setContentTitle("관찰 중이에요")
-            .setContentText("변화가 감지되면 그 전후 소리를 함께 보내요.")
+            .setContentText("변화가 감지되면 그 직전 소리를 보내고 녹음을 마쳐요.")
             .setOngoing(true)
             .setContentIntent(open)
             .build()
@@ -256,7 +268,10 @@ class ObservationRecordingService : Service() {
         private const val CHANNEL = AudioFormat.CHANNEL_IN_MONO
         private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
 
-        /** 감지 전 / 후로 보낼 길이 (백엔드 기준: 스트레스 감지 전 5분) */
+        /**
+         * 감지 전 / 후로 보낼 길이 (백엔드 기준: 감지 전 최대 5분).
+         * 세션 시작 후 5분이 안 됐을 때 감지되면 세션 시작부터 감지까지 녹음된 만큼만 보낸다 (예: 3분).
+         */
         const val PRE_MS = 5 * 60_000L
         const val POST_MS = 0L
         /** 메모리에 보관하는 최근 녹음 길이 (16kHz mono 16bit → 330초 ≈ 10.6MB) */

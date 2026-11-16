@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,8 @@ fun ObservationSessionScreen(
     status: SessionStatus,
     onBack: () -> Unit,
     onEndSession: () -> Unit,
+    /** false 면 스트레스 알림이 가서 녹음을 끝낸 상태 */
+    recording: Boolean = true,
     /** 디버그 빌드에서만 넣는 테스트 패널 자리 */
     debugContent: (@Composable () -> Unit)? = null,
 ) {
@@ -55,10 +58,10 @@ fun ObservationSessionScreen(
             Box(
                 Modifier
                     .size(36.dp)
-                    .background(RecordingRed, CircleShape)
+                    .background(if (recording) RecordingRed else Color.Gray, CircleShape)
             )
         }
-        Text("녹음 중", style = AppType.title, textAlign = TextAlign.Center)
+        Text(if (recording) "녹음 중" else "녹음 종료", style = AppType.title, textAlign = TextAlign.Center)
         Text(formatElapsed(elapsedSeconds), style = AppType.timer, textAlign = TextAlign.Center)
 
         Column(
@@ -70,7 +73,8 @@ fun ObservationSessionScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StatusRow("손목 기기", status.wristDevice)
-            StatusRow("음성 녹음", status.voiceRecording)
+            // 서버는 앱의 녹음 상태를 모르므로, 알림이 가서 녹음이 끝났으면 앱 기준으로 표시
+            StatusRow("음성 녹음", if (recording) status.voiceRecording else StatusValue.STOPPED)
             StatusRow("신호 분석", status.signalAnalysis)
         }
 

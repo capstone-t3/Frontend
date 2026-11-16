@@ -17,6 +17,8 @@ import com.example.capstone.ui.theme.CapstoneTheme
 fun SituationInputScreen(
     /** AI가 정리한 상황. 아직 없으면 null → 카드 숨김 */
     aiSummary: String?,
+    /** 녹음을 듣고 정리하는 중이면 true → 안내 카드 표시 */
+    isSummaryLoading: Boolean = false,
     transcript: String,
     onTranscriptChange: (String) -> Unit,
     onShowCandidates: () -> Unit,
@@ -32,6 +34,8 @@ fun SituationInputScreen(
     ) {
         if (!aiSummary.isNullOrBlank()) {
             InfoCard(label = "AI가 정리한 상황", body = aiSummary)
+        } else if (isSummaryLoading) {
+            InfoCard(label = "AI가 정리한 상황", body = "녹음을 듣고 상황을 정리하고 있어요. 1~2분 걸릴 수 있어요.")
         }
         Text("아는 상황을 말로 알려주세요 (선택)", style = AppType.sectionTitle)
         VoiceInputSection(

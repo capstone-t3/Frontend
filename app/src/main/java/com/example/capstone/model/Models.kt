@@ -102,3 +102,29 @@ data class ActionCandidate(
     /** 적용 조건 (예: "안전한 장소일 때") */
     val condition: String,
 )
+
+/** 1분 윈도우 하나의 생체신호 요약 + AI 판단 (04 그래프용). 값이 없으면(측정 품질 미달 등) null */
+data class SignalPoint(
+    val hrMean: Double?,
+    val edaMean: Double?,
+    val accMean: Double?,
+    /** 가속도 표준편차 = 흔들림 정도. acc_mean 은 거의 중력이라 움직임을 잘 안 보여 줌 */
+    val accStd: Double?,
+    /** classified 일 때만 값이 있음 (normal·exercise 는 분류를 건너뜀) */
+    val probStress: Double?,
+    val status: String,
+    val alert: Boolean,
+)
+
+/**
+ * 감지 전후 생체신호 변화 (04 확인 요청 화면 그래프).
+ * points 는 1분 간격, 마지막 alert=true 지점이 알림 시점.
+ * *Normal 은 평소(normal) 윈도우의 평균 ± 표준편차 범위 — 평소 값이 충분히 없으면 null.
+ * 앱 메모리에만 있고 서버에 저장하지 않는다 (앱을 다시 켜면 사라짐 → 그래프 숨김).
+ */
+data class SignalTrend(
+    val points: List<SignalPoint>,
+    val hrNormal: ClosedFloatingPointRange<Double>? = null,
+    val edaNormal: ClosedFloatingPointRange<Double>? = null,
+    val accStdNormal: ClosedFloatingPointRange<Double>? = null,
+)

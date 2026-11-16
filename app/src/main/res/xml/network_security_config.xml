@@ -3,5 +3,7 @@
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">15.164.149.159</domain>
+        <!-- AI 서버 (에뮬레이터에서 PC localhost:8000) -->
+        <domain includeSubdomains="false">10.0.2.2</domain>
     </domain-config>
 </network-security-config>

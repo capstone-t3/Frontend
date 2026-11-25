@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 개발 서버가 HTTP(비암호화)라서 해당 호스트만 평문 통신 허용. HTTPS 전환 시 삭제 -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">15.164.149.159</domain>
+        <!-- 로컬 백엔드·AI 서버 (에뮬레이터에서 PC localhost) -->
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <!-- 실제 폰 USB 연결 + adb reverse 로 PC 로컬 서버 -->
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

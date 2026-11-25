@@ -5,18 +5,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.capstone.model.ActionCandidate
+import com.example.capstone.model.AudioHighlight
 import com.example.capstone.ui.components.ActionCard
 import com.example.capstone.ui.components.AppHeader
+import com.example.capstone.ui.components.HighlightPlayerCard
 import com.example.capstone.ui.components.InfoCard
 import com.example.capstone.ui.components.PrimaryButton
 import com.example.capstone.ui.components.ScreenLayout
 import com.example.capstone.ui.theme.AppType
 import com.example.capstone.ui.theme.CapstoneTheme
+import java.io.File
 
 /** 07. 대응 후보 (근거가 충분할 때) */
 @Composable
 fun ResponseCandidatesScreen(
     situationSummary: String?,
+    /** 다시 들어볼 녹음 구간 + 폰에 있는 녹음 파일. 둘 다 있어야 재생 카드 표시 */
+    highlight: AudioHighlight? = null,
+    highlightFile: File? = null,
     candidates: List<ActionCandidate>,
     onBack: () -> Unit,
     onResponded: () -> Unit,
@@ -28,6 +34,9 @@ fun ResponseCandidatesScreen(
     ) {
         if (!situationSummary.isNullOrBlank()) {
             InfoCard(label = "상황 요약", body = situationSummary)
+        }
+        if (highlight != null && highlightFile != null) {
+            HighlightPlayerCard(file = highlightFile, highlight = highlight)
         }
         Text("해볼 수 있는 방법", style = AppType.sectionTitle)
         candidates.forEach { ActionCard(it) }

@@ -1,7 +1,13 @@
 package com.example.capstone.wear
 
+import android.Manifest
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.example.capstone.wear.recording.WatchRecordingService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.combinedClickable
@@ -25,10 +31,31 @@ import com.example.capstone.wear.ui.StartScreen
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+    private val permissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            WatchRecordingService.resumeIfPending(this)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val isDebug = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         setContent { WatchApp(debugLongPress = isDebug) }
+        requestMissingPermissions()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 앱이 꺼져 있을 때 세션이 시작돼서 녹음을 못 켰으면 지금(화면에 떠 있을 때) 시작
+        WatchRecordingService.resumeIfPending(this)
+    }
+
+    /** 관찰 중 녹음(마이크)과 "앱을 열어 주세요" 알림 권한 */
+    private fun requestMissingPermissions() {
+        val needed = buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (needed.isNotEmpty()) permissionLauncher.launch(needed.toTypedArray())
     }
 }
 
@@ -61,7 +88,13 @@ fun WatchApp(vm: WatchViewModel = viewModel(), debugLongPress: Boolean = false) 
             }
             BaselineScreen(elapsed, BASELINE_REQUIRED_SECONDS, modifier)
         }
-        WatchStage.OBSERVING -> ObservingScreen(elapsedSince(vm.sessionStartedAt), modifier)
+        WatchStage.OBSERVING -> ObservingScreen(
+            elapsedSeconds = elapsedSince(vm.sessionStartedAt),
+            modifier = modifier,
+            recording = vm.isRecording,
+            needsAppOpen = vm.needsAppOpen,
+            sensorSeconds = vm.sensor?.sent,
+        )
     }
 }
 

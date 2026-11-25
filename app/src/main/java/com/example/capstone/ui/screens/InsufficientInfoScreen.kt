@@ -60,6 +60,43 @@ fun InsufficientInfoScreen(
     }
 }
 
+/** 08-1. 대응 후보 생성 실패 (서버 오류). 정보 부족과 구분해서 다시 시도할 수 있게 한다 */
+@Composable
+fun GuidanceFailedScreen(
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onSaveAndClose: () -> Unit,
+) {
+    ScreenLayout(
+        header = { AppHeader(title = "대응 후보", onBack = onBack) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        bottomButtons = {
+            PrimaryButton(text = "다시 시도", onClick = onRetry)
+            SecondaryButton(text = "기록만 저장하고 닫기", onClick = onSaveAndClose)
+        },
+    ) {
+        Spacer(Modifier.height(60.dp))
+        Box(
+            Modifier
+                .size(100.dp)
+                .background(SurfaceMuted, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("!", style = AppType.title.copy(fontSize = 44.sp, color = TextSecondary))
+        }
+        Text(
+            "대응 후보를 만들지 못했어요",
+            style = AppType.title,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            "잠시 서버가 응답하지 않았어요. 입력하신 내용은 저장되어 있으니 다시 시도해 주세요.",
+            style = AppType.bodySecondary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun InsufficientInfoScreenPreview() {

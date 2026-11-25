@@ -18,6 +18,8 @@ import com.example.capstone.data.remote.EventCreateRequest
 import com.example.capstone.data.remote.FeedbackTextRequest
 import com.example.capstone.data.remote.GuidanceResponse
 import com.example.capstone.data.remote.SituationConfirmationRequest
+import com.example.capstone.data.audioHighlight
+import com.example.capstone.data.remote.EventDetailResponse
 import com.example.capstone.data.situationText
 import com.example.capstone.data.toAlert
 import com.example.capstone.data.toRecord
@@ -25,6 +27,7 @@ import com.example.capstone.data.toRequest
 import com.example.capstone.data.toUi
 import com.example.capstone.debug.ReplayPlayer
 import com.example.capstone.model.ActionCandidate
+import com.example.capstone.model.AudioHighlight
 import com.example.capstone.model.ChildProfile
 import com.example.capstone.model.DetectionAlert
 import com.example.capstone.model.DistressAnswer
@@ -33,8 +36,11 @@ import com.example.capstone.model.SessionStatus
 import com.example.capstone.model.SignalPoint
 import com.example.capstone.model.SignalTrend
 import com.example.capstone.notification.StressAlertNotifier
-import com.example.capstone.recording.ObservationRecordingService
+import com.example.capstone.recording.RecordingFiles
+import com.example.capstone.watch.CaptureDispatcher
+import com.example.capstone.watch.WatchLink
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -43,10 +49,12 @@ import kotlinx.coroutines.isActive
 import kotlin.math.sqrt
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
+import java.io.File
 import java.io.IOException
 import java.time.ZoneId
 
-enum class GuidanceState { IDLE, LOADING, DONE }
+/** DONE: 후보가 있으면 07, 없으면 08(정보 부족). FAILED: 서버 오류로 못 만듦 → 다시 시도 화면 */
+enum class GuidanceState { IDLE, LOADING, DONE, FAILED }
 
 /**
  * 화면 간에 공유하는 상태 + 서버 호출.
@@ -113,6 +121,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var situationTranscript by mutableStateOf("")
     var situationSummary by mutableStateOf<String?>(null)
         private set
+    /** 06/07: 다시 들어볼 녹음 구간 + 폰에 남아 있는 녹음 파일. 둘 다 있어야 재생 카드 표시 */
+    var audioHighlight by mutableStateOf<AudioHighlight?>(null)
+        private set
+    var highlightFile by mutableStateOf<File?>(null)
+        private set
+    /** 마지막으로 받은 녹음 시작 시각(세션 기준 ms). 재계산 응답에 없을 때 대신 씀 */
+    private var audioHighlightClipStart: Long? = null
     var candidates by mutableStateOf<List<ActionCandidate>>(emptyList())
         private set
     var guidanceState by mutableStateOf(GuidanceState.IDLE)
@@ -123,6 +138,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var guidanceRequestedFor: Long? = null
 
     init {
+        viewModelScope.launch(Dispatchers.IO) { RecordingFiles.prune(app) }
         store.childId?.let(::loadProfile)
         if (sessionId != null) {
             startSessionPolling()
@@ -310,9 +326,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         detectedAt: String?,
         alert: DetectionAlert,
         openDirectly: ((DetectionAlert) -> Unit)? = null,
+        /** 서버 녹음 확보 요청으로 [CaptureDispatcher] 가 이미 워치에 요청함 → 여기선 다시 안 보냄 */
+        captureRequested: Boolean = false,
     ) {
         seenEventIds += eventId // 폴링에서 같은 이벤트로 또 알리지 않게
-        captureAudio(eventId, detectedAt)
+        if (captureRequested) updateRecordingStopped(true) else captureAudio(eventId, detectedAt)
         if (openDirectly != null) openDirectly(alert) else deliverAlert(alert)
         endSessionAfterDetection()
     }
@@ -350,13 +368,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 관찰 세션 중이면 녹음 서비스를 켠다 (마이크 권한이 없으면 아무것도 안 함).
+     * 관찰 세션 중이면 워치에 녹음 시작을 보낸다 (녹음은 워치 마이크로 함).
+     * 같은 세션으로 여러 번 불러도 워치는 한 번만 시작한다.
      * 스트레스 알림이 가서 녹음이 끝난 세션이면 다시 켜지 않는다.
      */
     fun ensureRecording() {
         val sid = sessionId ?: return
         if (recordingStopped) return
-        ObservationRecordingService.start(getApplication(), sid, sessionStartedAt ?: 0L)
+        WatchLink.startSession(getApplication(), sid, sessionStartedAt ?: 0L) { sent ->
+            if (sent == 0) send("워치가 연결되어 있지 않아 소리를 녹음하지 못해요.")
+        }
     }
 
     private fun updateRecordingStopped(value: Boolean) {
@@ -373,12 +394,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val millis = parseServerTime(detectedAt)
             ?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
             ?: System.currentTimeMillis()
-        ObservationRecordingService.captureEvent(getApplication(), eventId, millis)
+        WatchLink.capture(getApplication(), eventId, millis)
         updateRecordingStopped(true)
     }
 
     private fun clearSessionLocal() {
-        ObservationRecordingService.stop(getApplication())
+        if (sessionId != null) WatchLink.endSession(getApplication())
         sessionJob?.cancel()
         sessionJob = null
         replayJob?.cancel()
@@ -393,7 +414,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         seenEventIds.clear()
     }
 
-    /** 세션 상태(손목 기기 신호·분석)와 새 감지 이벤트를 주기적으로 확인 */
+    /**
+     * 세션 상태(손목 기기 신호·분석)·녹음 확보 요청·새 감지 이벤트를 주기적으로 확인.
+     * 서버 감지(Redis 워커 → POST /api/v1/stress-detections)는 사건과 녹음 확보 요청을 같이 만든다
+     * → 요청은 [CaptureDispatcher] 가 워치 녹음 → ACK 까지 처리. 요청 없이 만들어진 사건(시연·디버그)은 바로 워치에 요청.
+     */
     private fun startSessionPolling() {
         sessionJob?.cancel()
         sessionJob = viewModelScope.launch {
@@ -409,12 +434,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         clearSessionLocal() // 서버에서 세션이 끝남
                         return@launch
                     }
+                    // 녹음 확보 요청 → 워치에 바로 요청 (세션 종료 전에 큐에 들어가야 함)
+                    val requests = runCatching { api.getCaptureRequests(sid) }
+                        .onFailure { if (it is CancellationException) throw it }
+                        .getOrDefault(emptyList())
+                    requests.forEach { CaptureDispatcher.dispatch(getApplication(), it, sessionStartedAt) }
+                    val requestedEventIds = requests.map { it.eventId }.toSet()
+
                     val newEvents = api.getSessionEvents(sid)
                         .filter { it.eventId !in seenEventIds && it.status in NEW_EVENT_STATUSES }
                     newEvents.forEach { seenEventIds += it.eventId }
+                    // 요청은 있는데 사건 목록엔 아직 안 보이는 경우도 알림
+                    val requestOnly = requests.firstOrNull { it.eventId !in seenEventIds }
                     // 새 감지 → 녹음 전송·알림·관찰 종료 (이 폴링도 같이 끝남)
                     newEvents.firstOrNull()?.let {
-                        handleDetection(it.eventId, it.detectedAt, it.toAlert())
+                        handleDetection(
+                            it.eventId, it.detectedAt, it.toAlert(),
+                            captureRequested = it.eventId in requestedEventIds,
+                        )
+                        return@launch
+                    }
+                    requestOnly?.let { req ->
+                        val alert = runCatching { api.getEvent(req.eventId).toAlert() }
+                            .onFailure { if (it is CancellationException) throw it }
+                            .getOrElse { DetectionAlert(eventId = req.eventId) }
+                        handleDetection(req.eventId, req.detectedAt, alert, captureRequested = true)
                         return@launch
                     }
                 } catch (e: CancellationException) {
@@ -471,6 +515,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             resetIncidentFlow()
         } else {
             aiSummary = event.situationText()
+            updateHighlight(event)
             watchSituation(eventId)
         }
         onDone()
@@ -484,12 +529,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         incidentJob?.cancel()
         incidentJob = viewModelScope.launch {
             isSummaryLoading = aiSummary == null
+            var pollsAfterSummary = 0
             try {
                 repeat(SUMMARY_POLL_COUNT) {
-                    if (aiSummary != null) return@launch
+                    // 상황 정리가 나온 뒤에도 하이라이트 구간은 조금 늦게 나올 수 있어 잠깐 더 기다림
+                    if (aiSummary != null && (audioHighlight != null || pollsAfterSummary++ >= HIGHLIGHT_POLL_COUNT)) {
+                        return@launch
+                    }
                     delay(POLL_SHORT_MS)
                     val event = runCatching { api.getEvent(eventId) }.getOrNull() ?: return@repeat
                     aiSummary = event.situationText()
+                    updateHighlight(event)
                     val audioPending = event.incidentAudio?.status in AUDIO_PENDING_STATUSES
                     val situationPending = event.situation?.status in SITUATION_PENDING_STATUSES
                     // 녹음도 없고 정리 중인 것도 없으면 더 기다릴 필요 없음
@@ -521,7 +571,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 var event = if (includeContext && context.isNotEmpty()) {
                     api.updateContext(eventId, EventContextUpdateRequest(context))
                 } else {
-                    api.getEvent(eventId)
+                    situationFromRecording(eventId)
                 }
 
                 // 보호자 입력으로 상황을 다시 정리 중이면 끝날 때까지 대기
@@ -532,11 +582,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 situationSummary = event.situationText() ?: context.ifEmpty { null }
+                updateHighlight(event)
 
                 // AI 상황 정리 실패 → 기다리지 않고 바로 안내
                 if (event.aiProcessing?.status == "FAILED") {
-                    send("AI가 상황을 정리하지 못했어요. (${event.aiProcessing?.failureCode ?: "알 수 없는 오류"})")
-                    guidanceState = GuidanceState.DONE
+                    Log.w("Situation", "AI 상황 정리 실패 ${event.aiProcessing?.failureCode}")
+                    guidanceState = GuidanceState.FAILED
                     return@launch
                 }
 
@@ -558,45 +609,123 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
 
-                // 가이드 생성 요청 (같은 이벤트에서 정보를 더 넣고 다시 오면 새로 생성)
-                val regenerate = guidanceRequestedFor == eventId
-                val requested = try {
-                    api.generateGuidance(eventId, regenerate)
-                } catch (e: HttpException) {
-                    if (e.code() in 400..499) null else throw e // 이미 생성 중 등 → 조회로 확인
-                } catch (e: java.net.SocketTimeoutException) {
-                    null // 생성이 60초를 넘겨도 서버는 계속 만들고 있음 → 조회로 확인
-                }
-                guidanceRequestedFor = eventId
-                if (applyGuidance(requested)) return@launch
-
-                // 가이드 생성 대기
-                repeat(GUIDANCE_POLL_COUNT) {
-                    delay(POLL_SHORT_MS)
-                    val guidance = try {
-                        api.getGuidance(eventId)
+                // 가이드 생성 요청 (같은 이벤트에서 정보를 더 넣고 다시 오면 새로 생성).
+                // 서버 가이드 생성(RAG·LLM)이 가끔 일시적으로 실패(502)해서 한 번은 자동으로 다시 만든다.
+                repeat(GUIDANCE_ATTEMPTS) attempts@{ attempt ->
+                    val regenerate = attempt > 0 || guidanceRequestedFor == eventId
+                    val requested = try {
+                        api.generateGuidance(eventId, regenerate)
                     } catch (e: HttpException) {
-                        if (e.code() == 404) null else throw e
+                        when {
+                            e.code() in 400..499 -> null // 이미 생성 중 등 → 조회로 확인
+                            attempt < GUIDANCE_ATTEMPTS - 1 -> {
+                                Log.w("Guidance", "가이드 생성 실패 ${e.code()} → 다시 시도")
+                                guidanceRequestedFor = eventId
+                                return@attempts
+                            }
+                            else -> throw e
+                        }
+                    } catch (e: java.net.SocketTimeoutException) {
+                        null // 생성이 60초를 넘겨도 서버는 계속 만들고 있음 → 조회로 확인
                     }
-                    if (applyGuidance(guidance)) return@launch
+                    guidanceRequestedFor = eventId
+                    if (applyGuidance(requested)) return@launch
 
-                    val generation = runCatching { api.getGuidanceGeneration(eventId) }.getOrNull()
-                    if (generation?.status == "FAILED") {
-                        send("대응 후보를 만들지 못했어요. 다시 시도해 주세요.")
-                        guidanceState = GuidanceState.DONE
-                        return@launch
+                    // 가이드 생성 대기
+                    repeat(GUIDANCE_POLL_COUNT) {
+                        delay(POLL_SHORT_MS)
+                        val guidance = try {
+                            api.getGuidance(eventId)
+                        } catch (e: HttpException) {
+                            if (e.code() == 404) null else throw e
+                        }
+                        if (applyGuidance(guidance)) return@launch
+
+                        val generation = runCatching { api.getGuidanceGeneration(eventId) }.getOrNull()
+                        if (generation?.status == "FAILED") {
+                            if (attempt < GUIDANCE_ATTEMPTS - 1) {
+                                Log.w("Guidance", "가이드 생성 실패 ${generation.failureCode} → 다시 시도")
+                                return@attempts // 다음 시도로
+                            }
+                            guidanceState = GuidanceState.FAILED
+                            return@launch
+                        }
                     }
+                    // 기다려도 결과가 없으면 다시 만들지 않고 안내
+                    guidanceState = GuidanceState.FAILED
+                    return@launch
                 }
-                send("대응 후보를 받아오지 못했어요. 잠시 후 다시 시도해 주세요.")
-                guidanceState = GuidanceState.DONE
+                guidanceState = GuidanceState.FAILED
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notify(e)
-                guidanceState = GuidanceState.DONE
+                Log.w("Guidance", "대응 후보 요청 실패", e)
+                guidanceState = GuidanceState.FAILED
             }
         }
     }
+
+    /**
+     * 건너뛰기(보호자 설명 없음): 녹음 분석(STT·환경음)이 끝나길 기다렸다가 녹음만으로 상황 초안을 요청.
+     * 이미 상황 초안이 있거나, 녹음이 없거나, 서버가 이 API 를 아직 모르면(404) 지금 이벤트 그대로 돌려준다.
+     */
+    private suspend fun situationFromRecording(eventId: Long): EventDetailResponse {
+        var event = api.getEvent(eventId)
+        repeat(SITUATION_POLL_COUNT) {
+            if (event.incidentAudio?.status !in AUDIO_PENDING_STATUSES) return@repeat
+            delay(POLL_SHORT_MS)
+            event = api.getEvent(eventId)
+        }
+        val audio = event.incidentAudio
+        if (event.situation != null || audio?.status != "COMPLETED") return event
+        return try {
+            api.createAudioSituation(eventId)
+        } catch (e: HttpException) {
+            if (e.code() !in 400..499) throw e
+            Log.w("Situation", "녹음 상황 초안 요청 거절 ${e.code()}")
+            api.getEvent(eventId) // 404: 서버 미배포 / 409: 이미 만드는 중 등
+        }
+    }
+
+    /** 서버가 하이라이트 구간을 만들었으면 반영 (보호자 입력으로 상황을 다시 정리하면 구간도 바뀔 수 있음) */
+    private fun updateHighlight(event: EventDetailResponse) {
+        listOfNotNull(event.incidentAudio, event.situation, event.aiProcessing)
+            .firstNotNullOfOrNull { it.clipStartOffsetMs }
+            ?.let { audioHighlightClipStart = it }
+        event.audioHighlight()?.let { audioHighlight = it }
+        if (highlightFile == null) highlightFile = RecordingFiles.find(getApplication(), event.eventId)
+    }
+
+    /**
+     * 가이드가 나오면 서버에 하이라이트를 최신 상황 정리(인용 근거) 기준으로 다시 계산하게 하고 07 에 반영.
+     * 재계산이 거절되거나(404 미배포 / 409 녹음 처리 전 등) 실패하면 이벤트를 다시 조회해 저장된 구간을 쓴다.
+     */
+    private fun refreshHighlight(eventId: Long) {
+        if (eventId <= 0) return
+        viewModelScope.launch {
+            val refreshed = runCatching { api.refreshAudioHighlight(eventId) }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    Log.w("Highlight", "하이라이트 재계산 실패: ${(it as? HttpException)?.code() ?: it.message}")
+                }
+                .getOrNull()
+            if (eventId != currentAlert.eventId) return@launch
+            val highlight = refreshed?.audioHighlight(audioHighlightClipStart)
+            if (highlight != null) {
+                audioHighlight = highlight
+                if (highlightFile == null) highlightFile = RecordingFiles.find(getApplication(), eventId)
+                return@launch
+            }
+            runCatching { api.getEvent(eventId) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()
+                ?.takeIf { it.eventId == currentAlert.eventId }
+                ?.let(::updateHighlight)
+        }
+    }
+
+    /** FAILED 화면의 "다시 시도": 보호자 입력은 이미 서버에 있으니 다시 보내지 않고 가이드만 새로 만든다 */
+    fun retryGuidance() = requestCandidates(includeContext = false)
 
     /** 가이드가 확정(READY/WITHHELD)됐으면 화면 상태에 반영하고 true */
     private fun applyGuidance(guidance: GuidanceResponse?): Boolean {
@@ -604,6 +733,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "READY" -> {
                 candidates = guidance.candidates.mapIndexed { i, c -> c.toUi(i) }
                 guidance.summary?.takeIf { it.isNotBlank() }?.let { situationSummary = it }
+                refreshHighlight(guidance.eventId ?: currentAlert.eventId)
             }
             "WITHHELD" -> candidates = emptyList()
             else -> return false
@@ -629,6 +759,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         aiSummary = null
         situationTranscript = ""
         situationSummary = null
+        audioHighlight = null
+        audioHighlightClipStart = null
+        highlightFile = null
         candidates = emptyList()
         guidanceState = GuidanceState.IDLE
         guidanceRequestedFor = null
@@ -688,10 +821,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        const val POLL_INTERVAL_MS = 5_000L
+        const val POLL_INTERVAL_MS = 2_000L // 녹음 확보 요청을 빨리 받기 위해 (서버 안내: 2초)
         const val POLL_SHORT_MS = 2_000L
         const val SITUATION_POLL_COUNT = 20 // 약 40초
         const val GUIDANCE_POLL_COUNT = 45 // 약 90초
+        const val GUIDANCE_ATTEMPTS = 2 // 처음 + 자동 재시도 1번
         const val PAIRING_CODE_LENGTH = 6
         /** 보호자 확인이 아직 필요한 이벤트 상태 */
         val NEW_EVENT_STATUSES = setOf("DETECTED", "ANALYZING", "AWAITING_CONFIRMATION")
@@ -700,6 +834,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         /** 녹음 처리(음성 인식 → 상황 정리)가 아직 안 끝난 상태 */
         val AUDIO_PENDING_STATUSES = setOf("WAITING_CONFIRMATION", "QUEUED", "PROCESSING")
         const val SUMMARY_POLL_COUNT = 90 // 약 3분
+        const val HIGHLIGHT_POLL_COUNT = 10 // 상황 정리 뒤 약 20초
     }
 }
 

@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
-import java.io.File
+import kotlinx.coroutines.CancellationException
 import java.time.Instant
 
 /**
@@ -182,8 +182,8 @@ class ObservationRecordingService : Service() {
             return
         }
         // cacheDir 은 저장 공간이 부족하면 시스템이 언제든 지울 수 있어서(실제로 업로드 직전에 지워짐) filesDir 사용
-        val dir = File(filesDir, "recordings").apply { mkdirs() }
-        val file = File(dir, "event_$eventId.m4a")
+        // 업로드 뒤에도 남겨 둠 → 06/07 화면에서 하이라이트 구간 재생 (RecordingFiles.prune 이 오래된 것 정리)
+        val file = RecordingFiles.phoneFile(this, eventId)
         try {
             val t0 = System.currentTimeMillis()
             AacWriter.write(file, clip.samples, SAMPLE_RATE)
@@ -207,20 +207,20 @@ class ObservationRecordingService : Service() {
             file.name,
             file.asRequestBody("audio/mp4".toMediaType()),
         )
-        try {
-            repeat(UPLOAD_RETRIES) { attempt ->
-                try {
-                    ApiClient.api.uploadIncidentRecording(eventId, part, ApiClient.jsonPart(metadata))
-                    Log.i(TAG, "event $eventId: 녹음 업로드 완료 (${clip.samples.size / SAMPLE_RATE}초, ${file.length() / 1024}KB)")
-                    return
-                } catch (e: Exception) {
-                    Log.w(TAG, "event $eventId: 업로드 실패 (${attempt + 1}/$UPLOAD_RETRIES)", e)
-                    delay(3_000L * (attempt + 1))
-                }
+        repeat(UPLOAD_RETRIES) { attempt ->
+            try {
+                ApiClient.api.uploadIncidentRecording(eventId, part, ApiClient.jsonPart(metadata))
+                Log.i(TAG, "event $eventId: 녹음 업로드 완료 (${clip.samples.size / SAMPLE_RATE}초, ${file.length() / 1024}KB)")
+                return
+            } catch (e: CancellationException) {
+                file.delete()
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "event $eventId: 업로드 실패 (${attempt + 1}/$UPLOAD_RETRIES)", e)
+                delay(3_000L * (attempt + 1))
             }
-        } finally {
-            file.delete()
         }
+        file.delete() // 서버에 없는 녹음은 하이라이트도 없으니 지움
     }
 
     private fun stopAll() {

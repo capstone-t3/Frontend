@@ -1,8 +1,20 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+/**
+ * 백엔드 주소. local.properties(git 에 안 올라감)의 api.baseUrl 로 바꿀 수 있다. 없으면 개발 서버.
+ *   에뮬레이터 → 내 PC 로컬 서버:     api.baseUrl=http://10.0.2.2:8080/
+ *   실제 폰(USB + adb reverse tcp:8080 tcp:8080): api.baseUrl=http://localhost:8080/
+ */
+val apiBaseUrl: String = Properties().run {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    getProperty("api.baseUrl")?.trim()?.takeIf { it.isNotEmpty() }
+}?.let { if (it.endsWith("/")) it else "$it/" } ?: "http://15.164.149.159:8080/"
 
 android {
     namespace = "com.example.capstone"
@@ -19,7 +31,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        buildConfigField("String", "API_BASE_URL", "\"http://15.164.149.159:8080/\"")
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     buildTypes {
@@ -54,6 +66,9 @@ dependencies {
     implementation(libs.retrofit.converter.kotlinx.serialization)
     implementation(libs.okhttp.logging.interceptor)
     implementation(libs.kotlinx.serialization.json)
+    // 폰 ↔ 워치 통신 (Wearable Data Layer)
+    implementation(libs.play.services.wearable)
+    implementation(libs.kotlinx.coroutines.play.services)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

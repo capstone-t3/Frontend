@@ -27,8 +27,12 @@ import org.json.JSONObject
  * Logcat 태그 "Replay" 로 필터해서 PC 결과표(replay_result_S2.csv)와 비교.
  */
 object ReplayPlayer {
-    /** false 로 바꾸면 세션 시작 때 재생하지 않음 (실제 손목 기기 연결 시) */
-    const val ENABLED = true
+    /**
+     * 세션 시작 때 앱이 직접 PC 의 로컬 AI 서버(10.0.2.2:8000)로 재생할지.
+     * 배포 서버에서는 AI 서버가 EC2 내부 전용이라 연결이 안 되고, 감지는 서버(센서 수신 → Redis 워커 → AI → Spring)가 한다.
+     * → 꺼 둠. 로컬 AI 서버로 데모할 때만 true.
+     */
+    const val ENABLED = false
     const val ASSET_FILE = "replay_S2.json"
     /** 1분 윈도우를 데모에서는 이 간격으로 하나씩 보냄 (발표 때 "1분 = N초로 빨리 재생" 설명) */
     const val DELAY_MS = 3_000L

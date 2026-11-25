@@ -75,7 +75,14 @@ fun BaselineScreen(elapsedSeconds: Long, requiredSeconds: Long, modifier: Modifi
 
 /** W5. 관찰 중 (수집 표시) */
 @Composable
-fun ObservingScreen(elapsedSeconds: Long, modifier: Modifier = Modifier) {
+fun ObservingScreen(
+    elapsedSeconds: Long,
+    modifier: Modifier = Modifier,
+    recording: Boolean = true,
+    needsAppOpen: Boolean = false,
+    /** 서버로 보낸 생체신호 초 (보내는 중이 아니면 null) */
+    sensorSeconds: Int? = null,
+) {
     WatchScreen(modifier) {
         Row(
             Modifier.fillMaxWidth(),
@@ -86,7 +93,15 @@ fun ObservingScreen(elapsedSeconds: Long, modifier: Modifier = Modifier) {
             BasicText("관찰 중", style = watchStyle(18.sp, FontWeight.Bold))
         }
         WatchText(formatHourMinSec(elapsedSeconds), watchStyle(36.sp, FontWeight.Bold))
-        WatchText("녹음 중 · 신호 수집 중", watchStyle(13.sp, FontWeight.Medium, WatchTextMuted))
+        val recordingText = when {
+            recording -> "녹음 중 · 신호 수집 중"
+            needsAppOpen -> "녹음 준비 중 · 앱을 열어 두세요"
+            else -> "녹음 꺼짐 · 신호 수집 중"
+        }
+        WatchText(recordingText, watchStyle(13.sp, FontWeight.Medium, WatchTextMuted))
+        if (sensorSeconds != null) {
+            WatchText("생체신호 전송 ${formatMinSec(sensorSeconds.toLong())}", watchStyle(12.sp, color = WatchTextMuted))
+        }
         WatchText("종료는 보호자 앱에서", watchStyle(12.sp, color = WatchTextMuted))
     }
 }

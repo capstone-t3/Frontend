@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * 앱에서 쓰는 백엔드 API.
- * (/api/v1/sensor-batches, /api/v1/analysis-results 는 손목 기기·분석 서버가 호출하는 API라 여기엔 없음)
+ * (/api/v1/... 는 워치·재생기·Redis 워커가 호출하는 API라 여기엔 없음. AI 서버(FastAPI)는 EC2 내부 전용이라 직접 호출 안 함)
  */
 interface CapstoneApi {
 
@@ -56,6 +56,19 @@ interface CapstoneApi {
 
     @POST("sessions/{sessionId}/events")
     suspend fun createEvent(@Path("sessionId") sessionId: Long, @Body body: EventCreateRequest): EventDetailResponse
+
+    // ── 감지 직전 녹음 확보 요청 (서버 감지 → 폰 → 워치) ──
+    /** 아직 처리 안 된(PENDING) 녹음 확보 요청. 없으면 [] */
+    @GET("sessions/{sessionId}/capture-requests")
+    suspend fun getCaptureRequests(@Path("sessionId") sessionId: Long): List<CaptureRequestResponse>
+
+    /** 워치 녹음 확보 결과 보고. 같은 내용 재전송은 괜찮고, 다른 결과로 덮어쓰면 409 */
+    @POST("sessions/{sessionId}/capture-requests/{requestId}/ack")
+    suspend fun ackCaptureRequest(
+        @Path("sessionId") sessionId: Long,
+        @Path("requestId") requestId: Long,
+        @Body body: CaptureAck,
+    ): CaptureRequestResponse
 
     // ── 감지 이벤트 ──
     @GET("events/{eventId}")
@@ -95,8 +108,19 @@ interface CapstoneApi {
         @Part("metadata") metadata: RequestBody,
     ): EventDetailResponse
 
+    /**
+     * 06 "건너뛰기": 보호자 설명 없이 저장된 전사·환경음으로 상황 초안을 만든다 (본문 없음).
+     * 녹음 처리만으로는 상황 초안이 생기지 않아서, 이걸 부르지 않으면 가이드 생성이 409.
+     */
+    @POST("events/{eventId}/audio/situation")
+    suspend fun createAudioSituation(@Path("eventId") eventId: Long): EventDetailResponse
+
     @GET("events/{eventId}/audio")
     suspend fun getIncidentAudio(@Path("eventId") eventId: Long): AiRecordResponse
+
+    /** 하이라이트 구간 다시 계산 (최신 상황 정리의 인용 근거 반영). 응답은 감지 직전 녹음 레코드 */
+    @POST("events/{eventId}/audio/highlight/refresh")
+    suspend fun refreshAudioHighlight(@Path("eventId") eventId: Long): AiRecordResponse
 
     @POST("events/{eventId}/audio/retry")
     suspend fun retryIncidentAudio(@Path("eventId") eventId: Long): EventDetailResponse

@@ -1,9 +1,6 @@
 package com.example.capstone.ui.navigation
 
-import android.Manifest
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +29,6 @@ import com.example.capstone.model.ChildProfile
 import com.example.capstone.model.DetectionAlert
 import com.example.capstone.model.DistressAnswer
 import com.example.capstone.model.RecordFilter
-import com.example.capstone.recording.ObservationRecordingService
 import com.example.capstone.ui.AppViewModel
 import com.example.capstone.ui.GuidanceState
 import com.example.capstone.ui.components.AppHeader
@@ -44,6 +40,7 @@ import com.example.capstone.ui.screens.LoginScreen
 import com.example.capstone.ui.screens.SignUpScreen
 import com.example.capstone.ui.screens.WatchPairingScreen
 import com.example.capstone.ui.screens.HomeScreen
+import com.example.capstone.ui.screens.GuidanceFailedScreen
 import com.example.capstone.ui.screens.InsufficientInfoScreen
 import com.example.capstone.ui.screens.ObservationSessionScreen
 import com.example.capstone.ui.screens.ProfileSetupScreen
@@ -87,26 +84,8 @@ fun AppNavHost(
         vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
 
-    // 관찰 세션 시작 전 마이크 권한 요청 → 허용되면 세션 동안 녹음
-    var afterMicPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val micPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (!granted) {
-            Toast.makeText(context, "마이크 권한이 없어 소리 녹음 없이 관찰해요.", Toast.LENGTH_SHORT).show()
-        }
-        afterMicPermission?.invoke()
-        afterMicPermission = null
-    }
-
-    fun startSessionWithRecording(onStarted: () -> Unit) {
-        if (ObservationRecordingService.hasMicPermission(context)) {
-            vm.startSession(onStarted)
-        } else {
-            afterMicPermission = { vm.startSession(onStarted) }
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
+    // 녹음은 워치 마이크로 한다 (세션 시작 시 AppViewModel 이 워치에 알림). 폰 마이크 권한은 필요 없음
+    fun startSessionWithRecording(onStarted: () -> Unit) = vm.startSession(onStarted)
 
     fun openAlert(alert: DetectionAlert) {
         vm.openAlert(alert)
@@ -278,15 +257,9 @@ fun AppNavHost(
                     delay(1000)
                 }
             }
-            // 이미 진행 중인 세션인데 마이크 권한이 없으면 여기서 요청 → 허용 시 녹음 시작
+            // 이미 진행 중인 세션이면 워치에 녹음 시작을 다시 알림 (워치가 재시작됐을 때 대비)
             LaunchedEffect(vm.sessionId) {
-                if (vm.sessionId == null) return@LaunchedEffect
-                if (ObservationRecordingService.hasMicPermission(context)) {
-                    vm.ensureRecording()
-                } else {
-                    afterMicPermission = { vm.ensureRecording() }
-                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
+                if (vm.sessionId != null) vm.ensureRecording()
             }
             ObservationSessionScreen(
                 elapsedSeconds = elapsed,
@@ -332,6 +305,8 @@ fun AppNavHost(
             SituationInputScreen(
                 aiSummary = vm.aiSummary,
                 isSummaryLoading = vm.isSummaryLoading,
+                highlight = vm.audioHighlight,
+                highlightFile = vm.highlightFile,
                 transcript = vm.situationTranscript,
                 onTranscriptChange = { vm.situationTranscript = it },
                 onShowCandidates = {
@@ -352,8 +327,15 @@ fun AppNavHost(
                 vm.guidanceState == GuidanceState.LOADING -> GuidanceLoadingScreen(
                     onBack = { navController.popBackStack() },
                 )
+                vm.guidanceState == GuidanceState.FAILED -> GuidanceFailedScreen(
+                    onBack = { navController.popBackStack() },
+                    onRetry = vm::retryGuidance,
+                    onSaveAndClose = ::finishIncidentToHome,
+                )
                 vm.candidates.isNotEmpty() -> ResponseCandidatesScreen(
                     situationSummary = vm.situationSummary,
+                    highlight = vm.audioHighlight,
+                    highlightFile = vm.highlightFile,
                     candidates = vm.candidates,
                     onBack = { navController.popBackStack() },
                     onResponded = { navController.navigate(Routes.RESULT) },

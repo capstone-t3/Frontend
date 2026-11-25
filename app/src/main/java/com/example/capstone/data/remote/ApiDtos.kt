@@ -113,6 +113,26 @@ data class DummyResultResponse(
 @Serializable
 data class EventCreateRequest(val detectedAt: String)
 
+/** 서버가 감지 결과를 받으면 만드는 "감지 직전 녹음 확보" 요청 */
+@Serializable
+data class CaptureRequestResponse(
+    val requestId: Long,
+    val resultId: String? = null,
+    val sessionId: Long,
+    val eventId: Long,
+    val detectedAt: String? = null,
+    /** MODEL / SIMULATION */
+    val origin: String? = null,
+    val modelName: String? = null,
+    /** PENDING / CAPTURED / CAPTURED_PARTIAL / FAILED */
+    val captureStatus: String? = null,
+    val failureCode: String? = null,
+)
+
+/** status: CAPTURED / CAPTURED_PARTIAL / FAILED (FAILED 면 failureCode 필수) */
+@Serializable
+data class CaptureAck(val status: String, val failureCode: String? = null)
+
 /**
  * status: DETECTED, ANALYZING, AWAITING_CONFIRMATION, CONTEXT_CONFIRMED,
  *         GENERATING_GUIDANCE, GUIDANCE_READY, GUIDANCE_WITHHELD, CLOSED
@@ -165,6 +185,8 @@ data class AiRecordResponse(
     val title: String? = null,
     val detail: String? = null,
     val aiResult: JsonElement? = null,
+    /** 다시 들어볼 녹음 구간 {status, highlight:{startOffsetMs, endOffsetMs, reasons[]}} (세션 기준 ms) */
+    val audioHighlight: JsonElement? = null,
     val insufficientInformation: Boolean? = null,
     val insufficiencyReason: String? = null,
     val confirmation: String? = null,

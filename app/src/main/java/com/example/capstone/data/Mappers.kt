@@ -1,5 +1,6 @@
 package com.example.capstone.data
 
+import com.example.capstone.data.remote.AiRecordResponse
 import com.example.capstone.data.remote.AvoidMethodDto
 import com.example.capstone.data.remote.CandidateResponse
 import com.example.capstone.data.remote.ChildProfileResponse
@@ -9,6 +10,7 @@ import com.example.capstone.data.remote.EventListResponse
 import com.example.capstone.data.remote.SessionStatusResponse
 import com.example.capstone.data.remote.SupportMethodDto
 import com.example.capstone.model.ActionCandidate
+import com.example.capstone.model.AudioHighlight
 import com.example.capstone.model.AvoidMethod
 import com.example.capstone.model.ChildProfile
 import com.example.capstone.model.SupportMethod
@@ -18,6 +20,11 @@ import com.example.capstone.model.RecordItem
 import com.example.capstone.model.RecordResult
 import com.example.capstone.model.SessionStatus
 import com.example.capstone.model.StatusValue
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -37,6 +44,10 @@ internal fun parseServerTime(value: String?): LocalDateTime? {
 }
 
 internal fun nowForServer(): String = Instant.now().toString()
+
+/** 서버 date-time 문자열 → epoch ms */
+internal fun serverTimeMillis(value: String?): Long? =
+    parseServerTime(value)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
 
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
 private val RECORD_FORMAT = DateTimeFormatter.ofPattern("MM/dd HH:mm")
@@ -133,6 +144,45 @@ fun EventDetailResponse.situationText(): String? {
     val text = listOfNotNull(s.title, s.detail).filter { it.isNotBlank() }.joinToString("\n")
     return text.ifBlank { null }
 }
+
+/**
+ * 다시 들어볼 녹음 구간. 서버 시간(세션 기준)을 녹음 파일 기준으로 바꾼다.
+ * 서버가 아직 안 만들었거나 형식이 다르면 null.
+ */
+fun EventDetailResponse.audioHighlight(): AudioHighlight? {
+    val records = listOfNotNull(incidentAudio, situation, aiProcessing)
+    val record = records.firstOrNull { it.audioHighlight is JsonObject } ?: return null
+    return record.audioHighlight(records.firstNotNullOfOrNull { it.clipStartOffsetMs })
+}
+
+/**
+ * 녹음 레코드 하나의 하이라이트 (POST /events/{id}/audio/highlight/refresh 응답 등).
+ * @param fallbackClipStart 이 레코드에 clipStartOffsetMs 가 없을 때 쓸 녹음 시작 시각
+ */
+fun AiRecordResponse.audioHighlight(fallbackClipStart: Long? = null): AudioHighlight? {
+    val root = audioHighlight as? JsonObject ?: return null
+    // {status, highlight:{...}} 또는 highlight 객체만 오는 경우 모두 처리
+    val hl = root["highlight"] as? JsonObject ?: root
+    val start = hl.long("startOffsetMs") ?: return null
+    val end = hl.long("endOffsetMs") ?: return null
+    val clipStart = clipStartOffsetMs ?: fallbackClipStart ?: 0L
+    val from = (start - clipStart).coerceAtLeast(0)
+    val to = end - clipStart
+    if (to <= from) return null
+    val reasons = (hl["reasons"] as? JsonArray).orEmpty()
+        .mapNotNull { (it as? JsonObject)?.string("label") }
+        .distinct()
+    return AudioHighlight(
+        startMs = from,
+        endMs = to,
+        reasons = reasons,
+        isFallback = root.string("status") == "FALLBACK_BEFORE_DETECTION",
+    )
+}
+
+private fun JsonObject.long(key: String): Long? = runCatching { this[key]?.jsonPrimitive?.longOrNull }.getOrNull()
+private fun JsonObject.string(key: String): String? =
+    runCatching { this[key]?.jsonPrimitive?.contentOrNull }.getOrNull()?.takeIf { it.isNotBlank() }
 
 fun EventListResponse.toRecord(): RecordItem = RecordItem(
     id = eventId.toString(),

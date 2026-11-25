@@ -44,6 +44,19 @@
             android:name=".recording.ObservationRecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- 워치가 보낸 감지 직전 녹음 수신 → 서버 업로드 -->
+        <service
+            android:name=".watch.PhoneWearListenerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/audio"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

@@ -128,3 +128,15 @@ data class SignalTrend(
     val edaNormal: ClosedFloatingPointRange<Double>? = null,
     val accStdNormal: ClosedFloatingPointRange<Double>? = null,
 )
+
+/**
+ * 06/07 화면에서 다시 들어볼 녹음 구간. 시간은 녹음 파일 시작 기준 ms.
+ * @param reasons 이 구간을 고른 이유 (예: "상황 근거 발화", "울음소리 후보")
+ * @param isFallback 근거를 못 찾아 "감지 직전" 구간을 대신 고른 경우
+ */
+data class AudioHighlight(
+    val startMs: Long,
+    val endMs: Long,
+    val reasons: List<String> = emptyList(),
+    val isFallback: Boolean = false,
+)

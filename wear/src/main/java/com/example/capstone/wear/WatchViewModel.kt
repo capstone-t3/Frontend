@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.capstone.wear.link.WatchSessionState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -21,9 +22,9 @@ enum class WatchStage { START, CODE, APPROVAL, READY, BASELINE, OBSERVING }
 
 /**
  * 워치 상태.
- * TODO: 서버 연동. 지금은 코드 발급·승인 요청·측정 시작·세션 시작을 서버에서 받을 수 없어서
- *  [onApprovalRequested], [onBaselineStarted], [onSessionStarted], [onSessionEnded] 를
- *  서버 폴링(또는 Data Layer 메시지)에서 호출하도록 연결해야 한다.
+ * 관찰 세션 시작/종료는 폰 앱이 Data Layer 로 보내 준다 ([WatchSessionState]).
+ * TODO: 서버 연동. 코드 발급·승인 요청·측정 시작은 아직 서버에서 받을 수 없어서
+ *  [onApprovalRequested], [onBaselineStarted] 를 서버 폴링(또는 Data Layer 메시지)에서 호출하도록 연결해야 한다.
  */
 class WatchViewModel : ViewModel() {
     var stage by mutableStateOf(WatchStage.START)
@@ -45,7 +46,31 @@ class WatchViewModel : ViewModel() {
     var sessionStartedAt by mutableLongStateOf(0L)
         private set
 
+    /** W5: 워치 마이크로 녹음 중인지 / 워치 앱이 꺼져 있어서 녹음을 못 켰는지 */
+    var isRecording by mutableStateOf(false)
+        private set
+    var needsAppOpen by mutableStateOf(false)
+        private set
+    /** W5: 생체신호 전송 진행 (데모: WESAD 재생). 보내는 중이 아니면 null */
+    var sensor by mutableStateOf<WatchSessionState.Sensor?>(null)
+        private set
+
     private var codeTimer: Job? = null
+
+    init {
+        // 폰 앱의 관찰 세션 시작/종료 (Data Layer → WatchMessageService → WatchRecordingService)
+        viewModelScope.launch {
+            WatchSessionState.session.collect { session ->
+                when {
+                    session != null -> onSessionStarted(session.startedAtMs)
+                    stage == WatchStage.OBSERVING -> onSessionEnded()
+                }
+            }
+        }
+        viewModelScope.launch { WatchSessionState.recording.collect { isRecording = it } }
+        viewModelScope.launch { WatchSessionState.needsAppOpen.collect { needsAppOpen = it } }
+        viewModelScope.launch { WatchSessionState.sensor.collect { sensor = it } }
+    }
 
     // ── W1 → W2 ──
     fun startPairing() {

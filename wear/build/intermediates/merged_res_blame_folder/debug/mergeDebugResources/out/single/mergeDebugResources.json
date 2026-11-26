@@ -1,0 +1,62 @@
+[
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\mipmap-mdpi_ic_launcher_round.webp.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\mipmap-mdpi\\ic_launcher_round.webp"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\mipmap-hdpi_ic_launcher.webp.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\mipmap-hdpi\\ic_launcher.webp"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\drawable_ic_launcher_foreground.xml.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\drawable\\ic_launcher_foreground.xml"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\mipmap-xxxhdpi_ic_launcher_round.webp.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\mipmap-xxxhdpi\\ic_launcher_round.webp"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\mipmap-xhdpi_ic_launcher_round.webp.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\mipmap-xhdpi\\ic_launcher_round.webp"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\drawable_ic_launcher_background.xml.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\drawable\\ic_launcher_background.xml"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\mipmap-hdpi_ic_launcher_round.webp.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\mipmap-hdpi\\ic_launcher_round.webp"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\mipmap-anydpi_ic_launcher.xml.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\mipmap-anydpi\\ic_launcher.xml"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\mipmap-xxhdpi_ic_launcher.webp.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\mipmap-xxhdpi\\ic_launcher.webp"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\mipmap-anydpi_ic_launcher_round.xml.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\mipmap-anydpi\\ic_launcher_round.xml"
+    },
+    {
+        "merged": "com.example.capstone.wear-debug-38:/xml_network_security_config.xml.flat",
+        "source": "com.example.capstone.wear-main-40:/xml/network_security_config.xml"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\mipmap-xhdpi_ic_launcher.webp.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\mipmap-xhdpi\\ic_launcher.webp"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\mipmap-xxxhdpi_ic_launcher.webp.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\mipmap-xxxhdpi\\ic_launcher.webp"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\mipmap-xxhdpi_ic_launcher_round.webp.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\mipmap-xxhdpi\\ic_launcher_round.webp"
+    },
+    {
+        "merged": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-debug-38:\\mipmap-mdpi_ic_launcher.webp.flat",
+        "source": "C:\\Users\\sojae\\.gradle\\daemon\\9.5.0\\com.example.capstone.wear-main-40:\\mipmap-mdpi\\ic_launcher.webp"
+    }
+]

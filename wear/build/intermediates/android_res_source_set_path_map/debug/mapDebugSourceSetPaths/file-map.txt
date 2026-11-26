@@ -1,0 +1,8 @@
+com.example.capstone.wear-pngs-0 C:\Users\sojae\AndroidStudioProjects\Capstone\wear\build\generated\res\pngs\debug
+com.example.capstone.wear-updated_navigation_xml-1 C:\Users\sojae\AndroidStudioProjects\Capstone\wear\build\generated\updated_navigation_xml\debug
+com.example.capstone.wear-packageDebugResources-2 C:\Users\sojae\AndroidStudioProjects\Capstone\wear\build\intermediates\incremental\debug\packageDebugResources\merged.dir
+com.example.capstone.wear-packageDebugResources-3 C:\Users\sojae\AndroidStudioProjects\Capstone\wear\build\intermediates\incremental\debug\packageDebugResources\stripped.dir
+com.example.capstone.wear-debug-4 C:\Users\sojae\AndroidStudioProjects\Capstone\wear\build\intermediates\merged_res\debug\mergeDebugResources
+com.example.capstone.wear-debug-5 C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\debug\res
+com.example.capstone.wear-main-6 C:\Users\sojae\AndroidStudioProjects\Capstone\wear\src\main\res
+gradleHome-0 C:\Users\sojae\.gradle

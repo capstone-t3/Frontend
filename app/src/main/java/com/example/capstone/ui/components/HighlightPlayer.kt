@@ -1,5 +1,6 @@
 package com.example.capstone.ui.components
 
+import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.util.Log
 import androidx.compose.foundation.Canvas
@@ -50,6 +51,7 @@ private const val TAG = "HighlightPlayer"
 
 /**
  * 녹음 하이라이트 구간 듣기 카드. [highlight] 구간만 재생하고 끝나면 처음으로 돌아간다.
+ * 서버가 단서를 찾지 못한 경우([AudioHighlight.isFallback])에는 녹음 전체를 처음부터 끝까지 들려준다.
  * 폰에 녹음 파일([file])이 있을 때만 보여준다.
  */
 @Composable
@@ -57,14 +59,33 @@ fun HighlightPlayerCard(
     file: File,
     highlight: AudioHighlight,
     modifier: Modifier = Modifier,
+    /**
+     * AI 상황 정리가 끝났는지. 서버는 상황을 정리한 뒤에 근거 구간을 고르므로,
+     * 그 전(06 첫 화면)의 "감지 직전" 구간은 단서가 없다는 뜻이 아니라 아직 분석 전이라는 뜻이다.
+     */
+    analyzed: Boolean = true,
 ) {
     var player by remember(file) { mutableStateOf<MediaPlayer?>(null) }
     var isPlaying by remember(file, highlight) { mutableStateOf(false) }
     var failed by remember(file) { mutableStateOf(false) }
+    /** 단서를 못 찾았으면 녹음 전체 재생 */
+    val fullRecording = highlight.isFallback
+    // 재생 전에도 전체 길이를 보여주기 위해 파일 길이를 미리 읽음
+    val fileDurationMs = remember(file) {
+        runCatching {
+            MediaMetadataRetriever().use { r ->
+                r.setDataSource(file.path)
+                r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            }
+        }.getOrNull()
+    }
+    val startMs = if (fullRecording) 0L else highlight.startMs
     /** 구간 안에서 재생한 위치 (0 ~ length) */
     var progressMs by remember(file, highlight) { mutableLongStateOf(0L) }
-    var endMs by remember(file, highlight) { mutableLongStateOf(highlight.endMs) }
-    val lengthMs = (endMs - highlight.startMs).coerceAtLeast(1)
+    var endMs by remember(file, highlight) {
+        mutableLongStateOf(if (fullRecording) fileDurationMs ?: highlight.endMs else highlight.endMs)
+    }
+    val lengthMs = (endMs - startMs).coerceAtLeast(1)
 
     DisposableEffect(file) {
         onDispose {
@@ -83,8 +104,10 @@ fun HighlightPlayerCard(
         failed = true
     }.getOrNull()?.also { mp ->
         player = mp
-        // 버퍼 유실 등으로 파일이 더 짧으면 파일 끝까지만
-        if (mp.duration > 0) endMs = minOf(highlight.endMs, mp.duration.toLong())
+        if (mp.duration > 0) {
+            // 전체 재생이면 파일 끝까지, 구간 재생이면 버퍼 유실 등으로 파일이 더 짧을 때 파일 끝까지만
+            endMs = if (fullRecording) mp.duration.toLong() else minOf(highlight.endMs, mp.duration.toLong())
+        }
     }
 
     fun toggle() {
@@ -94,7 +117,7 @@ fun HighlightPlayerCard(
             isPlaying = false
         } else {
             if (progressMs >= lengthMs) progressMs = 0
-            mp.seekTo(highlight.startMs + progressMs, MediaPlayer.SEEK_CLOSEST)
+            mp.seekTo(startMs + progressMs, MediaPlayer.SEEK_CLOSEST)
             mp.start()
             isPlaying = true
         }
@@ -111,7 +134,7 @@ fun HighlightPlayerCard(
                 isPlaying = false
                 break
             }
-            progressMs = (pos - highlight.startMs).coerceIn(0, lengthMs)
+            progressMs = (pos - startMs).coerceIn(0, lengthMs)
             delay(100)
         }
     }
@@ -147,7 +170,8 @@ fun HighlightPlayerCard(
         Text(
             when {
                 failed -> "녹음 파일을 재생할 수 없어요."
-                highlight.isFallback -> "뚜렷한 단서를 찾지 못해 감지 직전 소리를 들려드려요."
+                fullRecording && !analyzed -> "녹음 전체를 들려드려요. 대응 후보를 보면 중요한 부분을 골라 드려요."
+                fullRecording -> "뚜렷한 단서를 찾지 못해 녹음 전체를 들려드려요."
                 highlight.reasons.isNotEmpty() -> "들어볼 부분: ${highlight.reasons.joinToString(", ")}"
                 else -> "상황 정리에 쓰인 부분이에요."
             },

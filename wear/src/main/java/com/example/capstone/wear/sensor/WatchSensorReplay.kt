@@ -4,8 +4,12 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import com.example.capstone.wear.BuildConfig
+import com.example.capstone.wear.link.WatchProtocol
 import com.example.capstone.wear.link.WatchSessionState
+import com.google.android.gms.wearable.Wearable
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -45,7 +49,10 @@ object WatchSensorReplay {
     /** 1초 배치 하나. 서버 요청 형식에 맞춰 미리 JSON 으로 만들어 둔다 */
     private class Batch(val bvp: JSONArray, val acc: JSONArray, val eda: JSONArray)
 
-    private class Dataset(val subjectId: String, val batches: List<Batch>)
+    /** 60초 윈도우 요약 (서버와 같은 특징 추출로 미리 계산). hrMean 은 측정 품질이 낮으면 null */
+    private class WindowSummary(val hrMean: Double?, val edaMean: Double, val accMean: Double, val accStd: Double)
+
+    private class Dataset(val subjectId: String, val batches: List<Batch>, val windows: List<WindowSummary>)
 
     private fun load(context: Context): Dataset {
         val root = JSONObject(context.assets.open(ASSET_FILE).bufferedReader(Charsets.UTF_8).use { it.readText() })
@@ -67,7 +74,18 @@ object WatchSensorReplay {
             Batch(bvp, acc, eda)
         }
         require(batches.isNotEmpty()) { "배치가 없어요" }
-        return Dataset(root.optString("subjectId", "S?"), batches)
+        val windows = root.optJSONArray("windows")?.let { w ->
+            (0 until w.length()).map { i ->
+                val o = w.getJSONObject(i)
+                WindowSummary(
+                    hrMean = if (o.isNull("hrMean")) null else o.getDouble("hrMean"),
+                    edaMean = o.getDouble("edaMean"),
+                    accMean = o.getDouble("accMean"),
+                    accStd = o.getDouble("accStd"),
+                )
+            }
+        }.orEmpty()
+        return Dataset(root.optString("subjectId", "S?"), batches, windows)
     }
 
     /**
@@ -81,8 +99,9 @@ object WatchSensorReplay {
      * (오프셋이 건너뛰므로 서버 워커는 그 지점부터 윈도우를 새로 모은다).
      *
      * @param sessionStartedAtMs 폰이 알려 준 서버 관찰 세션 시작 시각. startOffsetMs 를 세션 기준으로 맞춤
+     * @param phoneNodeId 60초마다 생체신호 요약을 보낼 폰 (04 그래프)
      */
-    suspend fun run(context: Context, observationSessionId: Long, sessionStartedAtMs: Long) {
+    suspend fun run(context: Context, observationSessionId: Long, sessionStartedAtMs: Long, phoneNodeId: String) {
         val data = withContext(Dispatchers.IO) { load(context) }
         val streamId = "watch-wesad-${UUID.randomUUID()}"
         val total = data.batches.size
@@ -121,6 +140,16 @@ object WatchSensorReplay {
                     .put("bvp", b.bvp)
                     .put("acc", b.acc)
                     .put("eda", b.eda)
+                // 윈도우의 마지막 배치를 보내면 서버가 바로 감지할 수 있고, 그러면 곧 녹음·재생이 멈춘다.
+                // 04 그래프에 이 윈도우가 빠지지 않도록 요약을 먼저 폰에 보낸다 (취소돼도 끝까지 보냄).
+                // 서버 워커는 다시 맞춘 지점(anchorIndex)부터 60개씩 세므로 같은 기준으로 센다.
+                if ((i - anchorIndex + 1) % WINDOW_BATCHES == 0) {
+                    // 미리 계산한 요약은 데이터 기준 60초 단위 → 이 윈도우와 가장 많이 겹치는 것
+                    val index = ((i - WINDOW_BATCHES + 1) + WINDOW_BATCHES / 2) / WINDOW_BATCHES
+                    data.windows.getOrNull(index)?.let {
+                        withContext(NonCancellable) { sendWindowToPhone(context, phoneNodeId, observationSessionId, index, it) }
+                    }
+                }
                 val code = withContext(Dispatchers.IO) { post(body) }
                 when {
                     code == 202 -> accepted++
@@ -132,14 +161,31 @@ object WatchSensorReplay {
                     else -> Log.w(TAG, "seq $i 전송 실패 ($code)")
                 }
                 WatchSessionState.setSensor(WatchSessionState.Sensor(i + 1, accepted, total))
-                if ((i + 1) % WINDOW_BATCHES == 0) {
-                    Log.i(TAG, "윈도우 ${(i + 1) / WINDOW_BATCHES} 전송 완료 → 서버 AI 판정. 접수 $accepted/${i + 1}")
+                if ((i - anchorIndex + 1) % WINDOW_BATCHES == 0) {
+                    Log.i(TAG, "윈도우 ${(i - anchorIndex + 1) / WINDOW_BATCHES} 전송 완료 → 서버 AI 판정. 접수 $accepted/${i + 1}")
                 }
             }
             Log.i(TAG, "재생 끝: 접수 $accepted/$total")
         } finally {
             WatchSessionState.setSensor(null)
         }
+    }
+
+    /** 이번 60초 생체신호 요약을 폰으로 (실패해도 재생은 계속) */
+    private suspend fun sendWindowToPhone(context: Context, phoneNodeId: String, sessionId: Long, index: Int, w: WindowSummary) {
+        if (phoneNodeId.isBlank()) return
+        val json = JSONObject()
+            .put("sessionId", sessionId)
+            .put("index", index)
+            .put("hrMean", w.hrMean ?: JSONObject.NULL)
+            .put("edaMean", w.edaMean)
+            .put("accMean", w.accMean)
+            .put("accStd", w.accStd)
+        runCatching {
+            Wearable.getMessageClient(context)
+                .sendMessage(phoneNodeId, WatchProtocol.SENSOR_WINDOW, json.toString().toByteArray(Charsets.UTF_8))
+                .await()
+        }.onFailure { Log.w(TAG, "윈도우 ${index + 1} 요약 폰 전송 실패: ${it.message}") }
     }
 
     /** @return HTTP 상태 코드, 연결 실패면 -1 */

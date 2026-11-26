@@ -1,5 +1,6 @@
 package com.example.capstone.ui
 
+import com.example.capstone.watch.WatchSensorWindows
 import android.app.Application
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlin.math.sqrt
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import java.io.File
 import java.io.IOException
@@ -139,6 +141,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) { RecordingFiles.prune(app) }
+        // 워치가 60초마다 보내는 생체신호 요약 → 감지 시 04 그래프
+        viewModelScope.launch {
+            WatchSensorWindows.flow.collect { w ->
+                if (w.sessionId != sessionId) return@collect
+                signalHistory += SignalPoint(w.hrMean, w.edaMean, w.accMean, w.accStd, null, "watch", false)
+            }
+        }
         store.childId?.let(::loadProfile)
         if (sessionId != null) {
             startSessionPolling()
@@ -247,6 +256,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         sessionId = res.sessionId
         sessionStartedAt = startedAt
         updateRecordingStopped(false)
+        signalHistory.clear()
         startSessionPolling()
         ensureRecording()
         if (ReplayPlayer.ENABLED) startReplay()
@@ -299,9 +309,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         handleDetection(event.eventId, event.detectedAt, event.toAlert())
     }
 
-    /** 알림 직전 [TREND_MINUTES]분 + 알림 시점. 평소 범위는 이번 세션의 normal 윈도우 전체로 계산 */
+    /**
+     * 알림 직전 [TREND_MINUTES]분 + 알림 시점. 마지막 윈도우를 알림 시점으로 표시한다.
+     * 평소 범위: AI 판단이 normal 인 윈도우. 워치 요약처럼 AI 판단이 없으면
+     * 감지에 쓰인 마지막 [DETECTION_WINDOWS]개를 뺀 이전 윈도우로 계산 (서버는 연속 2개 윈도우로 감지).
+     */
     private fun buildSignalTrend(): SignalTrend {
         val normal = signalHistory.filter { it.status == "normal" }
+            .ifEmpty { signalHistory.dropLast(DETECTION_WINDOWS) }
+        val points = signalHistory.takeLast(TREND_MINUTES + 1).let { pts ->
+            if (pts.isEmpty() || pts.any { it.alert }) pts else pts.dropLast(1) + pts.last().copy(alert = true)
+        }
         fun range(values: List<Double>): ClosedFloatingPointRange<Double>? {
             if (values.size < 3) return null
             val mean = values.average()
@@ -309,7 +327,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return (mean - sd)..(mean + sd)
         }
         return SignalTrend(
-            points = signalHistory.takeLast(TREND_MINUTES + 1),
+            points = points,
             hrNormal = range(normal.mapNotNull { it.hrMean }),
             edaNormal = range(normal.mapNotNull { it.edaMean }),
             accStdNormal = range(normal.mapNotNull { it.accStd }),
@@ -330,6 +348,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         captureRequested: Boolean = false,
     ) {
         seenEventIds += eventId // 폴링에서 같은 이벤트로 또 알리지 않게
+        // 서버 감지: 워치가 보낸 윈도우 요약으로 04 그래프 (세션이 끝나기 전에 만들어 둠)
+        if (eventId !in signalTrends && signalHistory.size >= 2) {
+            signalTrends = signalTrends + (eventId to buildSignalTrend())
+        }
         if (captureRequested) updateRecordingStopped(true) else captureAudio(eventId, detectedAt)
         if (openDirectly != null) openDirectly(alert) else deliverAlert(alert)
         endSessionAfterDetection()
@@ -493,6 +515,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun debugCreateEvent(openDirectly: Boolean, onOpen: (DetectionAlert) -> Unit) = runBusy {
         val sid = sessionId ?: error("관찰 세션이 없어요.")
         val event = api.createEvent(sid, EventCreateRequest(detectedAt = nowForServer()))
+        // 워치 윈도우(60초마다 1개)가 아직 부족하면 04 그래프는 기록 데이터(WESAD 평상시 → 스트레스)로 채운다
+        if (signalHistory.size < DEBUG_MIN_REAL_WINDOWS) {
+            val demo = runCatching {
+                withContext(Dispatchers.IO) { ReplayPlayer.demoSignalPoints(getApplication()) }
+            }.onFailure { Log.w("Debug", "데모 생체신호 로드 실패", it) }.getOrNull()
+            if (demo != null) {
+                signalHistory.clear()
+                signalHistory += demo
+                signalTrends = signalTrends + (event.eventId to buildSignalTrend())
+            }
+        }
         handleDetection(event.eventId, event.detectedAt, event.toAlert(), onOpen.takeIf { openDirectly })
     }
 
@@ -530,6 +563,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         incidentJob = viewModelScope.launch {
             isSummaryLoading = aiSummary == null
             var pollsAfterSummary = 0
+            var situationRequested = false
             try {
                 repeat(SUMMARY_POLL_COUNT) {
                     // 상황 정리가 나온 뒤에도 하이라이트 구간은 조금 늦게 나올 수 있어 잠깐 더 기다림
@@ -537,7 +571,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         return@launch
                     }
                     delay(POLL_SHORT_MS)
-                    val event = runCatching { api.getEvent(eventId) }.getOrNull() ?: return@repeat
+                    var event = runCatching { api.getEvent(eventId) }.getOrNull() ?: return@repeat
+                    // 서버는 녹음 처리(음성 인식)가 끝나도 상황 정리를 저절로 만들지 않음 → 06 에서 바로 요청
+                    if (!situationRequested && event.situation == null && event.incidentAudio?.status == "COMPLETED") {
+                        situationRequested = true
+                        event = try {
+                            api.createAudioSituation(eventId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w("Situation", "06 녹음 상황 정리 요청 실패: ${(e as? HttpException)?.code() ?: e.message}")
+                            runCatching { api.getEvent(eventId) }.getOrDefault(event)
+                        }
+                    }
                     aiSummary = event.situationText()
                     updateHighlight(event)
                     val audioPending = event.incidentAudio?.status in AUDIO_PENDING_STATUSES
@@ -840,3 +886,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
 /** 04 그래프에 보여줄 알림 직전 구간 (분 = 윈도우 수) */
 private const val TREND_MINUTES = 15
+/** 서버 운영 기준: 연속 윈도우 몇 개로 감지하는지 (평소 범위 계산에서 제외) */
+private const val DETECTION_WINDOWS = 2
+/** [디버그] 이벤트 바로 만들기: 워치 윈도우가 이보다 적으면 04 그래프를 기록 데이터로 채움 */
+private const val DEBUG_MIN_REAL_WINDOWS = 4

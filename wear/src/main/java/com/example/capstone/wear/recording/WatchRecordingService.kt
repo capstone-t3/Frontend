@@ -135,11 +135,35 @@ class WatchRecordingService : Service() {
         WatchSessionState.setRecording(true)
         Log.i(TAG, "녹음 시작 (session=${WatchSessionState.session.value?.sessionId})")
 
+        // [디버그·에뮬레이터] DemoAudio.USE_TEST_AUDIO 면 PC 마이크 대신 테스트 대화 음성을 넣음
+        val demo = if (DemoAudio.enabled) DemoAudio.load(this, SAMPLE_RATE) else null
+        val sessionStartedAt = WatchSessionState.session.value?.startedAtMs ?: System.currentTimeMillis()
+
         scope.launch {
             val chunk = ShortArray(SAMPLE_RATE / 10) // 100ms
+            // 에뮬레이터 마이크는 실제 시간보다 몇 배 빨리 샘플을 줄 수 있음 (측정: 약 3.6배).
+            // 그러면 버퍼의 "샘플 위치 ↔ 시각" 계산이 어긋나 감지 직전 구간이 엉뚱하게 잘린다.
+            // → 테스트 음성 모드(에뮬레이터)에서는 읽은 샘플 수만큼 실제 시간이 지나도록 맞추고, 테스트 음성도 샘플 수 기준으로 넣는다.
+            val pace = DemoAudio.isEmulatorDebug
+            val recordStartWall = System.currentTimeMillis()
+            var samplesRead = 0L
+            var peakLogAt = 0L
             while (isActive && audioRecord === record) {
                 val n = record.read(chunk, 0, chunk.size)
-                if (n > 0) buffer.write(chunk, n, System.currentTimeMillis())
+                if (n > 0 && pace) {
+                    val chunkStart = recordStartWall - sessionStartedAt + samplesRead * 1000 / SAMPLE_RATE
+                    if (demo != null) DemoAudio.overlay(chunk, n, demo, chunkStart, SAMPLE_RATE)
+                    // [에뮬레이터] 마이크 소리가 들어오는지 5초마다 로그 (peak 0 = 무음)
+                    if (samplesRead >= peakLogAt) {
+                        peakLogAt = samplesRead + SAMPLE_RATE * 5L
+                        Log.i(TAG, "마이크 확인 ${chunkStart / 1000}초 peak=${(0 until n).maxOf { kotlin.math.abs(chunk[it].toInt()) }}")
+                    }
+                    samplesRead += n
+                    val target = recordStartWall + samplesRead * 1000 / SAMPLE_RATE
+                    val ahead = target - System.currentTimeMillis()
+                    if (ahead > 0) delay(ahead)
+                    buffer.write(chunk, n, maxOf(target, System.currentTimeMillis()))
+                } else if (n > 0) buffer.write(chunk, n, System.currentTimeMillis())
                 else if (n < 0) {
                     Log.e(TAG, "AudioRecord.read 오류 $n")
                     delay(100)
@@ -156,7 +180,7 @@ class WatchRecordingService : Service() {
         val session = WatchSessionState.session.value ?: return
         sensorJob = scope.launch {
             try {
-                WatchSensorReplay.run(this@WatchRecordingService, session.sessionId, session.startedAtMs)
+                WatchSensorReplay.run(this@WatchRecordingService, session.sessionId, session.startedAtMs, session.phoneNodeId)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

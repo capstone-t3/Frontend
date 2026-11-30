@@ -68,8 +68,10 @@ fun HighlightPlayerCard(
     var player by remember(file) { mutableStateOf<MediaPlayer?>(null) }
     var isPlaying by remember(file, highlight) { mutableStateOf(false) }
     var failed by remember(file) { mutableStateOf(false) }
-    /** 단서를 못 찾았으면 녹음 전체 재생 */
-    val fullRecording = highlight.isFallback
+    /** 보호자가 "전체 듣기"를 눌렀는지 (폰에 있는 원본 녹음 파일 전체 재생) */
+    var listenAll by remember(file, highlight) { mutableStateOf(false) }
+    /** 단서를 못 찾았거나 "전체 듣기"면 녹음 전체 재생 */
+    val fullRecording = highlight.isFallback || listenAll
     // 재생 전에도 전체 길이를 보여주기 위해 파일 길이를 미리 읽음
     val fileDurationMs = remember(file) {
         runCatching {
@@ -81,8 +83,8 @@ fun HighlightPlayerCard(
     }
     val startMs = if (fullRecording) 0L else highlight.startMs
     /** 구간 안에서 재생한 위치 (0 ~ length) */
-    var progressMs by remember(file, highlight) { mutableLongStateOf(0L) }
-    var endMs by remember(file, highlight) {
+    var progressMs by remember(file, highlight, fullRecording) { mutableLongStateOf(0L) }
+    var endMs by remember(file, highlight, fullRecording) {
         mutableLongStateOf(if (fullRecording) fileDurationMs ?: highlight.endMs else highlight.endMs)
     }
     val lengthMs = (endMs - startMs).coerceAtLeast(1)
@@ -170,13 +172,29 @@ fun HighlightPlayerCard(
         Text(
             when {
                 failed -> "녹음 파일을 재생할 수 없어요."
+                listenAll -> "녹음 전체를 들려드려요."
                 fullRecording && !analyzed -> "녹음 전체를 들려드려요. 대응 후보를 보면 중요한 부분을 골라 드려요."
                 fullRecording -> "뚜렷한 단서를 찾지 못해 녹음 전체를 들려드려요."
-                highlight.reasons.isNotEmpty() -> "들어볼 부분: ${highlight.reasons.joinToString(", ")}"
+                highlight.reasons.isNotEmpty() -> "들어볼 부분\n" + highlight.reasons.joinToString("\n") { "· $it" }
                 else -> "상황 정리에 쓰인 부분이에요."
             },
             style = AppType.caption.copy(color = TextSecondary),
         )
+        // 들어볼 부분 ↔ 원본 녹음 전체 (단서를 못 찾은 경우엔 이미 전체라서 숨김)
+        if (!highlight.isFallback && !failed) {
+            Text(
+                if (listenAll) "들어볼 부분만 듣기" else "전체 듣기",
+                style = AppType.captionMedium.copy(color = Ink),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button) {
+                        player?.takeIf { it.isPlaying }?.pause()
+                        isPlaying = false
+                        listenAll = !listenAll
+                    }
+                    .padding(vertical = 6.dp),
+            )
+        }
     }
 }
 

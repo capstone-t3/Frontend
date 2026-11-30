@@ -148,15 +148,18 @@ class WatchRecordingService : Service() {
             val recordStartWall = System.currentTimeMillis()
             var samplesRead = 0L
             var peakLogAt = 0L
+            var windowPeak = 0
             while (isActive && audioRecord === record) {
                 val n = record.read(chunk, 0, chunk.size)
                 if (n > 0 && pace) {
                     val chunkStart = recordStartWall - sessionStartedAt + samplesRead * 1000 / SAMPLE_RATE
                     if (demo != null) DemoAudio.overlay(chunk, n, demo, chunkStart, SAMPLE_RATE)
-                    // [에뮬레이터] 마이크 소리가 들어오는지 5초마다 로그 (peak 0 = 무음)
+                    // [에뮬레이터] 마이크 소리가 들어오는지 5초마다 로그: 그 5초 동안 가장 큰 소리 (peak 0 = 완전 무음)
+                    for (i in 0 until n) windowPeak = maxOf(windowPeak, kotlin.math.abs(chunk[i].toInt()))
                     if (samplesRead >= peakLogAt) {
                         peakLogAt = samplesRead + SAMPLE_RATE * 5L
-                        Log.i(TAG, "마이크 확인 ${chunkStart / 1000}초 peak=${(0 until n).maxOf { kotlin.math.abs(chunk[it].toInt()) }}")
+                        Log.i(TAG, "마이크 확인 ${chunkStart / 1000}초 peak=$windowPeak")
+                        windowPeak = 0
                     }
                     samplesRead += n
                     val target = recordStartWall + samplesRead * 1000 / SAMPLE_RATE

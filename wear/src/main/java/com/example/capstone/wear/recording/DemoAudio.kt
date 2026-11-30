@@ -27,7 +27,7 @@ object DemoAudio {
      * 테스트 음성(mp3 대화)을 녹음에 넣을지. false 면 에뮬레이터도 PC 마이크 소리만 녹음한다.
      * PC 마이크를 쓰려면 워치 에뮬레이터를 `emulator -avd <이름> -allow-host-audio` 로 켜야 한다 (없으면 무음).
      */
-    const val USE_TEST_AUDIO = false
+    const val USE_TEST_AUDIO = true
 
     /** 디버그 빌드의 에뮬레이터 */
     val isEmulatorDebug: Boolean

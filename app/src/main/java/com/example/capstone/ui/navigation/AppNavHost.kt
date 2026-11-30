@@ -1,6 +1,9 @@
 package com.example.capstone.ui.navigation
 
+import android.Manifest
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,9 +26,13 @@ import com.example.capstone.BuildConfig
 import com.example.capstone.debug.DebugAiPanel
 import com.example.capstone.debug.DebugResetPanel
 import com.example.capstone.debug.DebugStressPanel
+import com.example.capstone.debug.PhoneMicTest
 import com.example.capstone.debug.ReplayPlayer
+import com.example.capstone.recording.ObservationRecordingService
 import com.example.capstone.debug.ReplayStatusPanel
+import com.example.capstone.model.BasicSupport
 import com.example.capstone.model.ChildProfile
+import com.example.capstone.ui.components.BasicSupportCard
 import com.example.capstone.model.DetectionAlert
 import com.example.capstone.model.DistressAnswer
 import com.example.capstone.model.RecordFilter
@@ -258,8 +265,18 @@ fun AppNavHost(
                 }
             }
             // 이미 진행 중인 세션이면 워치에 녹음 시작을 다시 알림 (워치가 재시작됐을 때 대비)
-            LaunchedEffect(vm.sessionId) {
+            // 테스트(폰 마이크 녹음): 권한이 없으면 먼저 받고 녹음 시작
+            val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                 if (vm.sessionId != null) vm.ensureRecording()
+            }
+            val context = LocalContext.current
+            LaunchedEffect(vm.sessionId) {
+                if (vm.sessionId == null) return@LaunchedEffect
+                if (PhoneMicTest.ENABLED && !ObservationRecordingService.hasMicPermission(context)) {
+                    micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    vm.ensureRecording()
+                }
             }
             ObservationSessionScreen(
                 elapsedSeconds = elapsed,
@@ -325,6 +342,7 @@ fun AppNavHost(
         composable(Routes.CANDIDATES) {
             when {
                 vm.guidanceState == GuidanceState.LOADING -> GuidanceLoadingScreen(
+                    basicSupport = vm.basicSupport,
                     onBack = { navController.popBackStack() },
                 )
                 vm.guidanceState == GuidanceState.FAILED -> GuidanceFailedScreen(
@@ -337,10 +355,14 @@ fun AppNavHost(
                     highlight = vm.audioHighlight,
                     highlightFile = vm.highlightFile,
                     candidates = vm.candidates,
+                    ratings = vm.candidateRatings,
+                    onRate = vm::rateCandidate,
                     onBack = { navController.popBackStack() },
                     onResponded = { navController.navigate(Routes.RESULT) },
                 )
                 else -> InsufficientInfoScreen(
+                    withheldReason = vm.withheldReason,
+                    basicSupport = vm.basicSupport,
                     onBack = { navController.popBackStack() },
                     onAddMoreInfo = { navController.popBackStack(Routes.SITUATION, inclusive = false) },
                     // 서버에는 이미 "가이드 보류(GUIDANCE_WITHHELD)"로 남아 있음
@@ -392,7 +414,7 @@ fun AppNavHost(
 
 /** 07 대응 후보를 서버에서 만드는 동안 */
 @Composable
-private fun GuidanceLoadingScreen(onBack: () -> Unit) {
+private fun GuidanceLoadingScreen(basicSupport: BasicSupport?, onBack: () -> Unit) {
     ScreenLayout(
         header = { AppHeader(title = "대응 후보", onBack = onBack) },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -403,5 +425,7 @@ private fun GuidanceLoadingScreen(onBack: () -> Unit) {
             style = AppType.description,
             textAlign = TextAlign.Center,
         )
+        // 맞춤 후보를 만드는 동안에도 바로 할 수 있는 기본 대응
+        if (basicSupport != null) BasicSupportCard(basicSupport)
     }
 }

@@ -13,6 +13,8 @@ data class ChildProfile(
     val discomfortSignals: Set<String> = emptySet(),
     /** 불편 신호에서 "직접 입력"을 골랐을 때 입력한 내용 */
     val customSignal: String = "",
+    /** 행동 유형 (복수 선택, 예: "관심 필요형") */
+    val behaviorTypes: Set<String> = emptySet(),
     /** 말하기 수준 (예: "짧은 단어로 말해요") */
     val speechLevel: String = "",
     /** 도움이 되는 대응 방법 */
@@ -36,10 +38,18 @@ data class AvoidMethod(
 
 /** 01 화면의 선택지. (Figma 기준, 팀 합의/전문가 자문 후 확정 예정) */
 object ProfileOptions {
-    val communicationMethods = listOf("말", "그림 카드", "제스처", "기기·앱", "기타")
+    val communicationMethods = listOf("말", "그림 카드", "제스처", "기기·앱")
     val discomfortStimuli = listOf("큰 소리", "낯선 장소", "환경 변화", "촉감", "밝은 빛", "사람 많음")
     const val CUSTOM_SIGNAL = "직접 입력"
     val discomfortSignals = listOf("울음", "소리 지름", "귀를 막음", "몸을 흔듦", "자리를 벗어남", CUSTOM_SIGNAL)
+    /** 행동 유형: 화면 표시 이름 → 서버 코드 */
+    val behaviorTypeCodes = linkedMapOf(
+        "관심 필요형" to "ATTENTION",
+        "과제 회피형" to "TASK_AVOIDANCE",
+        "감각 자극 추구형" to "SENSORY_SEEKING",
+        "물건·활동 얻기" to "ACCESS_TO_ITEM_OR_ACTIVITY",
+    )
+    val behaviorTypes = behaviorTypeCodes.keys.toList()
 }
 
 enum class TagTone { Positive, Neutral }
@@ -101,6 +111,21 @@ data class ActionCandidate(
     val evidence: String,
     /** 적용 조건 (예: "안전한 장소일 때") */
     val condition: String,
+    /** 서버 후보 ID (도움 평가용). 없으면 평가 버튼 숨김 */
+    val serverId: Long? = null,
+    /** 영상 버튼 (둘 다 있을 때만 표시) */
+    val videoLabel: String? = null,
+    val videoUrl: String? = null,
+)
+
+/** 후보 도움 평가 (서버 outcome 값) */
+enum class CandidateRating(val outcome: String) { HELPED("HELPED"), DID_NOT_HELP("DID_NOT_HELP") }
+
+/** 맞춤 후보가 없거나 만드는 중일 때도 보여주는 기본 대응 */
+data class BasicSupport(
+    val title: String,
+    val actions: List<String>,
+    val confirmationQuestion: String?,
 )
 
 /** 1분 윈도우 하나의 생체신호 요약 + AI 판단 (04 그래프용). 값이 없으면(측정 품질 미달 등) null */

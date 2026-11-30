@@ -1,4 +1,4 @@
-#Thu Nov 26 14:53:07 KST 2026
+#Thu Nov 26 21:49:40 KST 2026
 base.0=C\:\\Users\\sojae\\AndroidStudioProjects\\Capstone\\wear\\build\\intermediates\\dex\\debug\\mergeExtDexDebug\\classes.dex
 base.1=C\:\\Users\\sojae\\AndroidStudioProjects\\Capstone\\wear\\build\\intermediates\\dex\\debug\\mergeProjectDexDebug\\0\\classes.dex
 base.2=C\:\\Users\\sojae\\AndroidStudioProjects\\Capstone\\wear\\build\\intermediates\\dex\\debug\\mergeProjectDexDebug\\12\\classes.dex

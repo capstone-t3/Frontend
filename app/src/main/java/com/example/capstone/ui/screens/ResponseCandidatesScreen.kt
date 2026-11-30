@@ -6,6 +6,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.capstone.model.ActionCandidate
 import com.example.capstone.model.AudioHighlight
+import com.example.capstone.model.CandidateRating
 import com.example.capstone.ui.components.ActionCard
 import com.example.capstone.ui.components.AppHeader
 import com.example.capstone.ui.components.HighlightPlayerCard
@@ -24,6 +25,9 @@ fun ResponseCandidatesScreen(
     highlight: AudioHighlight? = null,
     highlightFile: File? = null,
     candidates: List<ActionCandidate>,
+    /** 서버 후보 ID → 보호자 평가 */
+    ratings: Map<Long, CandidateRating> = emptyMap(),
+    onRate: ((ActionCandidate, CandidateRating) -> Unit)? = null,
     onBack: () -> Unit,
     onResponded: () -> Unit,
 ) {
@@ -39,7 +43,13 @@ fun ResponseCandidatesScreen(
             HighlightPlayerCard(file = highlightFile, highlight = highlight)
         }
         Text("해볼 수 있는 방법", style = AppType.sectionTitle)
-        candidates.forEach { ActionCard(it) }
+        candidates.forEach { c ->
+            ActionCard(
+                candidate = c,
+                rating = c.serverId?.let(ratings::get),
+                onRate = onRate?.let { rate -> { rating -> rate(c, rating) } },
+            )
+        }
         Text(
             "스트레스 여부와 원인을 확정하지 않으며 진단·치료를 대신하지 않아요.",
             style = AppType.caption,

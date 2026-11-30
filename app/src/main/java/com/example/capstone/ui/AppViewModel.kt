@@ -15,6 +15,7 @@ import com.example.capstone.data.remote.ApiClient
 import com.example.capstone.data.remote.CapstoneApi
 import com.example.capstone.data.remote.EventConfirmationRequest
 import com.example.capstone.data.remote.EventContextUpdateRequest
+import com.example.capstone.data.remote.CandidateRatingRequest
 import com.example.capstone.data.remote.EventCreateRequest
 import com.example.capstone.data.remote.FeedbackTextRequest
 import com.example.capstone.data.remote.GuidanceResponse
@@ -26,9 +27,12 @@ import com.example.capstone.data.toAlert
 import com.example.capstone.data.toRecord
 import com.example.capstone.data.toRequest
 import com.example.capstone.data.toUi
+import com.example.capstone.debug.PhoneMicTest
 import com.example.capstone.debug.ReplayPlayer
 import com.example.capstone.model.ActionCandidate
 import com.example.capstone.model.AudioHighlight
+import com.example.capstone.model.BasicSupport
+import com.example.capstone.model.CandidateRating
 import com.example.capstone.model.ChildProfile
 import com.example.capstone.model.DetectionAlert
 import com.example.capstone.model.DistressAnswer
@@ -37,6 +41,7 @@ import com.example.capstone.model.SessionStatus
 import com.example.capstone.model.SignalPoint
 import com.example.capstone.model.SignalTrend
 import com.example.capstone.notification.StressAlertNotifier
+import com.example.capstone.recording.ObservationRecordingService
 import com.example.capstone.recording.RecordingFiles
 import com.example.capstone.watch.CaptureDispatcher
 import com.example.capstone.watch.WatchLink
@@ -131,6 +136,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 마지막으로 받은 녹음 시작 시각(세션 기준 ms). 재계산 응답에 없을 때 대신 씀 */
     private var audioHighlightClipStart: Long? = null
     var candidates by mutableStateOf<List<ActionCandidate>>(emptyList())
+        private set
+    /** 맞춤 후보가 없거나 만드는 중일 때도 보여줄 기본 대응 (서버 basicSupport) */
+    var basicSupport by mutableStateOf<BasicSupport?>(null)
+        private set
+    /** 서버가 맞춤 후보를 보류한 이유 (WITHHELD). 정보 부족과 구분해서 08 화면에 표시 */
+    var withheldReason by mutableStateOf<String?>(null)
+        private set
+    /** 후보별 도움 평가 (서버 후보 ID → 평가) */
+    var candidateRatings by mutableStateOf<Map<Long, CandidateRating>>(emptyMap())
         private set
     var guidanceState by mutableStateOf(GuidanceState.IDLE)
         private set
@@ -397,6 +411,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun ensureRecording() {
         val sid = sessionId ?: return
         if (recordingStopped) return
+        if (PhoneMicTest.ENABLED) {
+            // 테스트: 녹음은 폰 마이크로 (워치에도 세션 시작은 보냄 → 생체신호는 워치가 보냄)
+            if (!ObservationRecordingService.hasMicPermission(getApplication())) {
+                send("마이크 권한이 없어 폰으로 녹음하지 못해요.")
+            } else {
+                ObservationRecordingService.start(getApplication(), sid, sessionStartedAt ?: 0L)
+            }
+        }
         WatchLink.startSession(getApplication(), sid, sessionStartedAt ?: 0L) { sent ->
             if (sent == 0) send("워치가 연결되어 있지 않아 소리를 녹음하지 못해요.")
         }
@@ -416,12 +438,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val millis = parseServerTime(detectedAt)
             ?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
             ?: System.currentTimeMillis()
-        WatchLink.capture(getApplication(), eventId, millis)
+        if (PhoneMicTest.ENABLED) {
+            ObservationRecordingService.captureEvent(getApplication(), eventId, millis)
+        } else {
+            WatchLink.capture(getApplication(), eventId, millis)
+        }
         updateRecordingStopped(true)
     }
 
     private fun clearSessionLocal() {
         if (sessionId != null) WatchLink.endSession(getApplication())
+        // 폰 녹음 중이면 끝냄 (기다리던 업로드는 서비스가 끝까지 올림)
+        ObservationRecordingService.stop(getApplication())
         sessionJob?.cancel()
         sessionJob = null
         replayJob?.cancel()
@@ -563,7 +591,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         incidentJob = viewModelScope.launch {
             isSummaryLoading = aiSummary == null
             var pollsAfterSummary = 0
-            var situationRequested = false
+            var situationRequests = 0
             try {
                 repeat(SUMMARY_POLL_COUNT) {
                     // 상황 정리가 나온 뒤에도 하이라이트 구간은 조금 늦게 나올 수 있어 잠깐 더 기다림
@@ -573,8 +601,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     delay(POLL_SHORT_MS)
                     var event = runCatching { api.getEvent(eventId) }.getOrNull() ?: return@repeat
                     // 서버는 녹음 처리(음성 인식)가 끝나도 상황 정리를 저절로 만들지 않음 → 06 에서 바로 요청
-                    if (!situationRequested && event.situation == null && event.incidentAudio?.status == "COMPLETED") {
-                        situationRequested = true
+                    // AI 가 가끔 형식에 안 맞는 결과를 내 실패(AI_INPUT_OR_RESULT_INVALID)하므로 실패하면 한 번 더 요청
+                    val situationFailed = event.aiProcessing?.status == "FAILED"
+                    if (event.situation == null && event.incidentAudio?.status == "COMPLETED" &&
+                        (situationRequests == 0 || (situationFailed && situationRequests < SITUATION_REQUEST_MAX))
+                    ) {
+                        if (situationFailed) Log.w("Situation", "06 상황 정리 실패(${event.aiProcessing?.failureCode}) → 다시 요청")
+                        situationRequests++
                         event = try {
                             api.createAudioSituation(eventId)
                         } catch (e: CancellationException) {
@@ -587,9 +620,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     aiSummary = event.situationText()
                     updateHighlight(event)
                     val audioPending = event.incidentAudio?.status in AUDIO_PENDING_STATUSES
-                    val situationPending = event.situation?.status in SITUATION_PENDING_STATUSES
+                    val situationPending = event.situation?.status in SITUATION_PENDING_STATUSES ||
+                        event.aiProcessing?.status in SITUATION_PENDING_STATUSES
+                    val canRetry = event.aiProcessing?.status == "FAILED" && situationRequests < SITUATION_REQUEST_MAX
                     // 녹음도 없고 정리 중인 것도 없으면 더 기다릴 필요 없음
-                    if (aiSummary == null && !audioPending && !situationPending) return@launch
+                    if (aiSummary == null && !audioPending && !situationPending && !canRetry) return@launch
                 }
             } finally {
                 isSummaryLoading = false
@@ -610,6 +645,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         incidentJob?.cancel()
         candidates = emptyList()
+        withheldReason = null
         guidanceState = GuidanceState.LOADING
         incidentJob = viewModelScope.launch {
             try {
@@ -640,6 +676,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 정보가 부족하다고 판단됨 → 서버가 확인·가이드 생성을 받지 않음(409) → 08 "정보 더 넣기" 화면
                 val situation = event.situation
                 if (situation?.insufficientInformation == true) {
+                    // 가이드는 안 만들어도 기본 대응은 있으면 보여줌
+                    runCatching { api.getGuidance(eventId) }
+                        .onFailure { if (it is CancellationException) throw it }
+                        .getOrNull()?.basicSupport?.toUi()?.let { basicSupport = it }
                     guidanceState = GuidanceState.DONE
                     return@launch
                 }
@@ -775,17 +815,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 가이드가 확정(READY/WITHHELD)됐으면 화면 상태에 반영하고 true */
     private fun applyGuidance(guidance: GuidanceResponse?): Boolean {
+        guidance?.basicSupport?.toUi()?.let { basicSupport = it }
         when (guidance?.status) {
             "READY" -> {
                 candidates = guidance.candidates.mapIndexed { i, c -> c.toUi(i) }
                 guidance.summary?.takeIf { it.isNotBlank() }?.let { situationSummary = it }
                 refreshHighlight(guidance.eventId ?: currentAlert.eventId)
             }
-            "WITHHELD" -> candidates = emptyList()
+            "WITHHELD" -> {
+                candidates = emptyList()
+                withheldReason = guidance.withheldReason?.takeIf { it.isNotBlank() }
+            }
             else -> return false
         }
         guidanceState = GuidanceState.DONE
         return true
+    }
+
+    /** 07 후보의 "도움됐어요/도움 안됐어요". 다시 누르면 서버의 기존 평가가 바뀐다 */
+    fun rateCandidate(candidate: ActionCandidate, rating: CandidateRating) {
+        val candidateId = candidate.serverId ?: return
+        val eventId = currentAlert.eventId.takeIf { it > 0 } ?: return
+        val before = candidateRatings[candidateId]
+        candidateRatings = candidateRatings + (candidateId to rating) // 먼저 화면에 반영
+        viewModelScope.launch {
+            try {
+                api.rateCandidate(eventId, candidateId, CandidateRatingRequest(rating.outcome))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Guidance", "후보 평가 실패 (candidate=$candidateId)", e)
+                candidateRatings = if (before == null) candidateRatings - candidateId
+                else candidateRatings + (candidateId to before)
+                send("평가를 저장하지 못했어요. 다시 눌러 주세요.")
+            }
+        }
     }
 
     // ───────────────────────── 09 대응 결과 ─────────────────────────
@@ -809,6 +873,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         audioHighlightClipStart = null
         highlightFile = null
         candidates = emptyList()
+        basicSupport = null
+        withheldReason = null
+        candidateRatings = emptyMap()
         guidanceState = GuidanceState.IDLE
         guidanceRequestedFor = null
         resultTranscript = ""
@@ -890,3 +957,6 @@ private const val TREND_MINUTES = 15
 private const val DETECTION_WINDOWS = 2
 /** [디버그] 이벤트 바로 만들기: 워치 윈도우가 이보다 적으면 04 그래프를 기록 데이터로 채움 */
 private const val DEBUG_MIN_REAL_WINDOWS = 4
+
+/** 06: 녹음 상황 정리 요청 최대 횟수 (첫 요청 + AI 실패 시 다시 요청) */
+private const val SITUATION_REQUEST_MAX = 2

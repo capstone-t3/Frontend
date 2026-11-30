@@ -2,6 +2,7 @@ package com.example.capstone.data
 
 import com.example.capstone.data.remote.AiRecordResponse
 import com.example.capstone.data.remote.AvoidMethodDto
+import com.example.capstone.data.remote.BasicSupportResponse
 import com.example.capstone.data.remote.CandidateResponse
 import com.example.capstone.data.remote.ChildProfileResponse
 import com.example.capstone.data.remote.ChildRequest
@@ -11,6 +12,7 @@ import com.example.capstone.data.remote.SessionStatusResponse
 import com.example.capstone.data.remote.SupportMethodDto
 import com.example.capstone.model.ActionCandidate
 import com.example.capstone.model.AudioHighlight
+import com.example.capstone.model.BasicSupport
 import com.example.capstone.model.AvoidMethod
 import com.example.capstone.model.ChildProfile
 import com.example.capstone.model.SupportMethod
@@ -65,6 +67,7 @@ fun ChildProfile.toRequest(): ChildRequest {
         age = age.toIntOrNull(),
         discomfortSignals = signals,
         communicationMethods = communicationMethods.toList(),
+        behaviorTypes = behaviorTypes.mapNotNull { ProfileOptions.behaviorTypeCodes[it] },
         activities = splitList(preferredActivities),
         stimuli = discomfortStimuli.toList(),
         speechLevel = speechLevel.trim().ifEmpty { null },
@@ -92,6 +95,9 @@ fun ChildProfileResponse.toUi(): ChildProfile {
         name = nickname.orEmpty(),
         age = age?.toString().orEmpty(),
         communicationMethods = communicationMethods.toSet(),
+        behaviorTypes = behaviorTypes.mapNotNull { code ->
+            ProfileOptions.behaviorTypeCodes.entries.firstOrNull { it.value == code }?.key
+        }.toSet(),
         preferredActivities = activities.joinToString(", "),
         discomfortStimuli = stimuli.toSet(),
         discomfortSignals = known.toSet() + if (custom.isNotEmpty()) setOf(ProfileOptions.CUSTOM_SIGNAL) else emptySet(),
@@ -141,6 +147,16 @@ fun EventDetailResponse.toAlert(): DetectionAlert = DetectionAlert(
 fun EventDetailResponse.situationText(): String? {
     val s = situation ?: return null
     if (s.status != "COMPLETED") return null
+    // 서버가 보호자용 정리(핵심 내용 · 아직 모르는 점 · 확인 질문)를 주면 그걸 구역별로 보여줌
+    (s.guardianSummary as? JsonObject)?.let { g ->
+        val observed = g.string("observed") ?: s.detail?.takeIf { it.isNotBlank() }
+        val sections = listOfNotNull(
+            observed?.let { "■ 핵심 내용\n$it" },
+            g.string("uncertainty")?.let { "■ 아직 모르는 점\n$it" },
+            g.string("confirmationQuestion")?.let { "■ 확인이 필요한 질문\n$it" },
+        )
+        if (sections.isNotEmpty()) return sections.joinToString("\n\n")
+    }
     val text = listOfNotNull(s.title, s.detail).filter { it.isNotBlank() }.joinToString("\n")
     return text.ifBlank { null }
 }
@@ -205,4 +221,18 @@ fun CandidateResponse.toUi(index: Int): ActionCandidate = ActionCandidate(
     evidence = sources.mapNotNull { it.title?.takeIf(String::isNotBlank) }.distinct().joinToString(", "),
     condition = applicableWhen?.takeIf { it.isNotBlank() }
         ?: sources.mapNotNull { it.section?.takeIf(String::isNotBlank) }.distinct().joinToString(", "),
+    serverId = id,
+    videoLabel = videoLink?.label?.takeIf { it.isNotBlank() },
+    videoUrl = videoLink?.url?.takeIf { it.isNotBlank() },
 )
+
+/** 제목이나 행동이 없으면 보여줄 게 없으니 null */
+fun BasicSupportResponse.toUi(): BasicSupport? {
+    val actions = actions.filter { it.isNotBlank() }
+    if (title.isNullOrBlank() && actions.isEmpty()) return null
+    return BasicSupport(
+        title = title?.takeIf { it.isNotBlank() } ?: "지금 할 수 있는 기본 대응",
+        actions = actions,
+        confirmationQuestion = confirmationQuestion?.takeIf { it.isNotBlank() },
+    )
+}

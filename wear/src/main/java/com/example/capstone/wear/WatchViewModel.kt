@@ -4,13 +4,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.capstone.wear.link.WatchSessionState
+import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlin.random.Random
 
 /**
@@ -26,7 +30,7 @@ enum class WatchStage { START, CODE, APPROVAL, READY, BASELINE, OBSERVING }
  * TODO: 서버 연동. 코드 발급·승인 요청·측정 시작은 아직 서버에서 받을 수 없어서
  *  [onApprovalRequested], [onBaselineStarted] 를 서버 폴링(또는 Data Layer 메시지)에서 호출하도록 연결해야 한다.
  */
-class WatchViewModel : ViewModel() {
+class WatchViewModel(application: Application) : AndroidViewModel(application) {
     var stage by mutableStateOf(WatchStage.START)
         private set
 
@@ -58,6 +62,8 @@ class WatchViewModel : ViewModel() {
     private var codeTimer: Job? = null
 
     init {
+        skipPairingIfPhoneConnected()
+
         // 폰 앱의 관찰 세션 시작/종료 (Data Layer → WatchMessageService → WatchRecordingService)
         viewModelScope.launch {
             WatchSessionState.session.collect { session ->
@@ -70,6 +76,24 @@ class WatchViewModel : ViewModel() {
         viewModelScope.launch { WatchSessionState.recording.collect { isRecording = it } }
         viewModelScope.launch { WatchSessionState.needsAppOpen.collect { needsAppOpen = it } }
         viewModelScope.launch { WatchSessionState.sensor.collect { sensor = it } }
+    }
+
+    /**
+     * 워치가 이미 폰과 기기 페어링(Wear OS)으로 연결돼 있으면 코드 페어링(W1~W3)은 건너뛰고 대기 화면으로.
+     * TODO: 서버 연동 후에는 서버에 등록된 기기인지로 판단
+     */
+    private fun skipPairingIfPhoneConnected() {
+        viewModelScope.launch {
+            val nodes = runCatching {
+                Wearable.getNodeClient(getApplication<Application>()).connectedNodes.await()
+            }.getOrElse { Log.w(TAG, "연결된 폰 조회 실패", it); return@launch }
+            Log.i(TAG, "연결된 기기: ${nodes.map { it.displayName }}")
+            if (nodes.isNotEmpty() && stage in setOf(WatchStage.START, WatchStage.CODE)) {
+                codeTimer?.cancel()
+                pairingCode = ""
+                stage = WatchStage.READY
+            }
+        }
     }
 
     // ── W1 → W2 ──
@@ -146,6 +170,7 @@ class WatchViewModel : ViewModel() {
     }
 
     companion object {
+        private const val TAG = "WatchViewModel"
         const val CODE_VALID_SECONDS = 5 * 60L
         const val BASELINE_REQUIRED_SECONDS = 15 * 60L
     }

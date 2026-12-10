@@ -36,6 +36,8 @@ data class ChildRequest(
     val stimuli: List<String> = emptyList(),
     val supportMethods: List<SupportMethodDto> = emptyList(),
     val avoidMethods: List<AvoidMethodDto> = emptyList(),
+    /** 행동 유형 (복수 선택). ATTENTION / TASK_AVOIDANCE / SENSORY_SEEKING / ACCESS_TO_ITEM_OR_ACTIVITY */
+    val behaviorTypes: List<String> = emptyList(),
 )
 
 @Serializable
@@ -58,6 +60,7 @@ data class ChildProfileResponse(
     val supportMethods: List<SupportMethodDto> = emptyList(),
     val avoidMethods: List<AvoidMethodDto> = emptyList(),
     val discomfortSignals: List<String> = emptyList(),
+    val behaviorTypes: List<String> = emptyList(),
 )
 
 // ───────── 관찰 세션 ─────────
@@ -185,6 +188,8 @@ data class AiRecordResponse(
     val title: String? = null,
     val detail: String? = null,
     val aiResult: JsonElement? = null,
+    /** 보호자용 상황 정리 {title, observed(핵심 내용), uncertainty(아직 모르는 점), confirmationQuestion(확인 질문)} */
+    val guardianSummary: JsonElement? = null,
     /** 다시 들어볼 녹음 구간 {status, highlight:{startOffsetMs, endOffsetMs, reasons[]}} (세션 기준 ms) */
     val audioHighlight: JsonElement? = null,
     val insufficientInformation: Boolean? = null,
@@ -232,6 +237,15 @@ data class GuidanceResponse(
     /** 보호자에게 더 물어볼 질문 */
     val questions: List<String> = emptyList(),
     val generatedAt: String? = null,
+    /** 맞춤 후보가 없어도(PENDING·WITHHELD) 보호자에게 바로 보여줄 기본 대응 */
+    val basicSupport: BasicSupportResponse? = null,
+)
+
+@Serializable
+data class BasicSupportResponse(
+    val title: String? = null,
+    val actions: List<String> = emptyList(),
+    val confirmationQuestion: String? = null,
 )
 
 /** GET /events/{eventId}/guidance/generation. status: PROCESSING / COMPLETED / FAILED */
@@ -252,7 +266,19 @@ data class CandidateResponse(
     val sources: List<SourceResponse> = emptyList(),
     /** 적용 조건 */
     val applicableWhen: String? = null,
+    /** 있으면 영상 버튼 표시 (label 을 버튼에, url 은 유튜브) */
+    val videoLink: VideoLinkResponse? = null,
 )
+
+@Serializable
+data class VideoLinkResponse(
+    val label: String? = null,
+    val url: String? = null,
+)
+
+/** PUT /events/{eventId}/guidance/candidates/{candidateId}/rating. outcome: HELPED / DID_NOT_HELP */
+@Serializable
+data class CandidateRatingRequest(val outcome: String)
 
 @Serializable
 data class SourceResponse(

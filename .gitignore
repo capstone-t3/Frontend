@@ -28,3 +28,4 @@ google-services.json
 # 비밀 설정을 별도로 보관하는 폴더
 secrets/
 .env
+demo-video/

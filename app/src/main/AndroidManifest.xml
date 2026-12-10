@@ -56,6 +56,14 @@
                     android:pathPrefix="/audio"
                     android:scheme="wear" />
             </intent-filter>
+            <!-- 워치가 60초마다 보내는 생체신호 요약 (04 그래프) -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/sensor"
+                    android:scheme="wear" />
+            </intent-filter>
         </service>
     </application>
 

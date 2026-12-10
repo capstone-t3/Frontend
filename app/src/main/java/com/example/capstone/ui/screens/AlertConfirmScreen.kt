@@ -40,6 +40,7 @@ import com.example.capstone.ui.theme.BorderGray
 import com.example.capstone.ui.theme.CapstoneTheme
 import com.example.capstone.ui.theme.Ink
 import com.example.capstone.ui.theme.SurfaceWhite
+import com.example.capstone.ui.theme.Primary
 
 /** 04. 확인 요청 (알림을 누르면 열리는 화면) */
 @Composable
@@ -121,14 +122,14 @@ private fun ChoiceOption(
     var m = modifier
         .height(56.dp)
         .clip(shape)
-    m = if (selected) m.background(Ink) else m.background(SurfaceWhite).border(1.dp, BorderGray, shape)
+    m = if (selected) m.background(Primary) else m.background(SurfaceWhite).border(1.dp, BorderGray, shape)
     Box(
         m.clickable(role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
-            style = AppType.bodyMedium.copy(color = if (selected) SurfaceWhite else Ink),
+            style = AppType.bodyMedium.copy(color = Ink),
             textAlign = TextAlign.Center,
         )
     }

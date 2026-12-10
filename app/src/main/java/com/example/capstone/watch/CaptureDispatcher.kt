@@ -6,6 +6,8 @@ import com.example.capstone.data.remote.ApiClient
 import com.example.capstone.data.remote.CaptureAck
 import com.example.capstone.data.remote.CaptureRequestResponse
 import com.example.capstone.data.serverTimeMillis
+import com.example.capstone.debug.PhoneMicTest
+import com.example.capstone.recording.ObservationRecordingService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +74,23 @@ object CaptureDispatcher {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val key = key(request)
         if (prefs.getBoolean("$key-reported", false)) return
+
+        if (PhoneMicTest.ENABLED) {
+            // 테스트: 워치 대신 폰 마이크 녹음을 잘라 올림 (업로드는 ObservationRecordingService 가 함)
+            if (prefs.getString(key, null) == null) {
+                val detectedAt = serverTimeMillis(request.detectedAt) ?: System.currentTimeMillis()
+                ObservationRecordingService.captureEvent(app, request.eventId, detectedAt)
+                prefs.edit().putString(key, "$CAPTURED,").apply()
+            }
+            running[request.requestId] = scope.launch {
+                try {
+                    process(app, request, sessionStartedAtMs, null)
+                } finally {
+                    running.remove(request.requestId)
+                }
+            }
+            return
+        }
 
         val first = if (prefs.getString(key, null) == null && prefs.getInt("$key-attempts", 0) < MAX_ATTEMPTS) {
             prefs.edit().putInt("$key-attempts", prefs.getInt("$key-attempts", 0) + 1).apply()

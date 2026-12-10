@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma Icon/설정 (채움 아이콘). 색은 Compose 에서 tint 로 지정 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M15.1338,4.43359L19.4248,4.5752L19.5664,8.86621L22.5,12L19.5664,15.1338L19.4248,19.4248L15.1338,19.5664L12,22.5L8.86621,19.5664L4.5752,19.4248L4.43359,15.1338L1.5,12L4.43359,8.86621L4.5752,4.5752L8.86621,4.43359L12,1.5L15.1338,4.43359ZM12,8C9.79086,8 8,9.79086 8,12C8,14.2091 9.79086,16 12,16C14.2091,16 16,14.2091 16,12C16,9.79086 14.2091,8 12,8Z" />
+</vector>

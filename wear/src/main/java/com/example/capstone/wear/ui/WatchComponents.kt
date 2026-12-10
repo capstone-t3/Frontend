@@ -31,13 +31,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-// Figma 워치 와이어프레임 색상
-val WatchBg = Color(0xFF171717)
-val WatchText = Color.White
-val WatchTextMuted = Color(0xFFB8B8B8)
-val WatchTrack = Color(0xFF4D4D4D)
-val WatchInk = Color(0xFF212121)
-val WatchRecording = Color(0xFFE54D4D)
+// 폰 앱과 같은 따뜻한 노랑/크림 테마 (ui/theme/Color.kt 토큰과 같은 값)
+val WatchBg = Color(0xFFFFF0BF)        // 폰 SurfaceMuted (노란 카드 배경)
+val WatchText = Color(0xFF3D3222)      // 폰 Ink
+val WatchTextMuted = Color(0xFF7D6B3E) // 폰 TextSecondary
+val WatchTrack = Color(0xFFEBD48A)
+val WatchFill = Color(0xFFFFC83D)      // 폰 Primary: Button/fill 배경, 진행 막대
+val WatchInk = Color(0xFF3D3222)
+val WatchRecording = Color(0xFFD94040)
 
 /** 와이어프레임의 원형 화면 지름 */
 private const val DESIGN_DIAMETER = 360f
@@ -88,7 +89,7 @@ fun WatchText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
 
 private val PillShape = RoundedCornerShape(23.dp)
 
-/** Button/fill: 흰 배경, 높이 46 */
+/** Button/fill: 크림 배경, 높이 46 */
 @Composable
 fun WatchFillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
@@ -96,7 +97,7 @@ fun WatchFillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
             .fillMaxWidth()
             .height(46.dp)
             .clip(PillShape)
-            .background(WatchText)
+            .background(WatchFill)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -136,7 +137,7 @@ fun WatchProgress(progress: Float, modifier: Modifier = Modifier) {
                 .fillMaxWidth(progress.coerceIn(0f, 1f))
                 .height(8.dp)
                 .clip(shape)
-                .background(WatchText)
+                .background(WatchFill)
         )
     }
 }

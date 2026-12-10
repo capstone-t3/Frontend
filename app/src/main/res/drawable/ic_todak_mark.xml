@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma "토닥 마크" (A2 로그인 로고) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="52dp"
+    android:height="52dp"
+    android:viewportWidth="52"
+    android:viewportHeight="52">
+    <path
+        android:fillColor="#FFFFFEF8"
+        android:strokeColor="#FFFFE08A"
+        android:strokeWidth="1.5"
+        android:pathData="M26,0.75A25.25,25.25 0,1 1,26 51.25A25.25,25.25 0,1 1,26 0.75Z" />
+    <path
+        android:fillColor="#FFF4A340"
+        android:pathData="M26,39C26,39 13,30.0857 13,21.8571C13,17.7429 16.3222,15 20.2222,15C22.6778,15 24.8444,16.2343 26,18.0171C27.1556,16.2343 29.3222,15 31.7778,15C35.6778,15 39,17.7429 39,21.8571C39,30.0857 26,39 26,39Z" />
+</vector>

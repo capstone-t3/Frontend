@@ -17,6 +17,7 @@ import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -142,6 +143,14 @@ interface CapstoneApi {
         @Path("eventId") eventId: Long,
         @Query("regenerate") regenerate: Boolean = false,
     ): GuidanceResponse
+
+    /** 맞춤 후보 도움 평가. 다시 보내면 기존 평가를 수정 */
+    @PUT("events/{eventId}/guidance/candidates/{candidateId}/rating")
+    suspend fun rateCandidate(
+        @Path("eventId") eventId: Long,
+        @Path("candidateId") candidateId: Long,
+        @Body body: CandidateRatingRequest,
+    )
 
     /** 가이드 생성 작업 상태 (PROCESSING / COMPLETED / FAILED) */
     @GET("events/{eventId}/guidance/generation")

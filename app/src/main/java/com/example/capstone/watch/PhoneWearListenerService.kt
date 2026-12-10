@@ -1,5 +1,9 @@
 package com.example.capstone.watch
 
+import com.google.android.gms.wearable.MessageEvent
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import android.content.Context
 import android.util.Log
 import com.example.capstone.data.remote.ApiClient
@@ -22,12 +26,30 @@ import java.time.Instant
 
 /**
  * 워치가 보낸 감지 직전 녹음(m4a)을 받아 POST /events/{eventId}/audio/recordings 로 올린다.
- * 앱이 꺼져 있어도 시스템이 이 서비스를 깨워 준다 (AndroidManifest 의 CHANNEL_EVENT).
+ * 워치가 60초마다 보내는 생체신호 요약도 받는다 (04 그래프).
+ * 앱이 꺼져 있어도 시스템이 이 서비스를 깨워 준다 (AndroidManifest 의 CHANNEL_EVENT / MESSAGE_RECEIVED).
  */
 class PhoneWearListenerService : WearableListenerService() {
     override fun onChannelOpened(channel: ChannelClient.Channel) {
         val info = WatchProtocol.parseAudioPath(channel.path) ?: return
         WatchAudioUploader.receive(applicationContext, channel, info)
+    }
+
+    override fun onMessageReceived(event: MessageEvent) {
+        if (event.path != WatchProtocol.SENSOR_WINDOW) return
+        val window = WatchProtocol.parseSensorWindow(event.data) ?: return
+        Log.i("WatchSensor", "세션 ${window.sessionId} 윈도우 ${window.index + 1}: HR ${window.hrMean} EDA ${window.edaMean} 움직임 ${window.accStd}")
+        WatchSensorWindows.emit(window)
+    }
+}
+
+/** 워치에서 받은 60초 생체신호 요약 → 화면(AppViewModel)이 모아서 04 그래프로 */
+object WatchSensorWindows {
+    private val _flow = MutableSharedFlow<WatchProtocol.SensorWindow>(extraBufferCapacity = 32)
+    val flow: SharedFlow<WatchProtocol.SensorWindow> = _flow.asSharedFlow()
+
+    fun emit(window: WatchProtocol.SensorWindow) {
+        _flow.tryEmit(window)
     }
 }
 

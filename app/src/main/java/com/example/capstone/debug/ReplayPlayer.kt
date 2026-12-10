@@ -76,6 +76,41 @@ object ReplayPlayer {
     }
 
     /**
+     * [데모] "이벤트 바로 만들기"처럼 워치 윈도우가 아직 쌓이지 않았을 때 04 그래프에 쓸 기록 윈도우.
+     * 워치가 실제로 보내는 데이터(WESAD S7, 평상시 3분 → 스트레스 3분)의 60초 요약과 같아서
+     * 5분 기다리는 실제 흐름과 같은 그래프가 나온다. 마지막 윈도우가 알림 시점.
+     */
+    fun demoSignalPoints(context: Context): List<com.example.capstone.model.SignalPoint> {
+        val root = context.assets.open(DEMO_TREND_FILE).bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
+        val windows = root.getJSONArray("windows")
+        // segments 순서대로 각 구간 길이(초)/60 개 윈도우
+        val labels = buildList {
+            val segs = root.getJSONArray("segments")
+            for (i in 0 until segs.length()) {
+                val s = segs.getJSONObject(i)
+                repeat(s.getInt("seconds") / 60) { add(s.getString("label")) }
+            }
+        }
+        val last = windows.length() - 1
+        return (0..last).map { i ->
+            val w = windows.getJSONObject(i)
+            val stress = labels.getOrNull(i) == "stress"
+            com.example.capstone.model.SignalPoint(
+                hrMean = w.numOrNull("hrMean"),
+                edaMean = w.numOrNull("edaMean"),
+                accMean = w.numOrNull("accMean"),
+                accStd = w.numOrNull("accStd"),
+                probStress = null,
+                status = if (stress) "classified" else "normal",
+                alert = i == last,
+            )
+        }
+    }
+
+    /** wear/src/main/assets/wesad_demo.json 의 windows·segments 복사본 */
+    private const val DEMO_TREND_FILE = "demo_trend.json"
+
+    /**
      * 서버 상태를 지우고(DELETE /children/demo_<ID>) 처음부터 끝까지 재생.
      * 취소(세션 종료)되면 delay/withContext 에서 CancellationException 으로 바로 멈춘다.
      * @param onProgress 매 응답마다 (메인 스레드에서) 호출

@@ -124,6 +124,13 @@ fun ProfileSetupScreen(
             )
         }
 
+        ChipGroup(
+            label = "행동 유형 (복수 선택)",
+            options = ProfileOptions.behaviorTypes,
+            selected = profile.behaviorTypes,
+            onToggle = { profile = profile.copy(behaviorTypes = profile.behaviorTypes.toggle(it)) },
+        )
+
         // ── 도움이 되는 대응 방법 ──
         Text("도움이 되는 대응 방법 (선택)", style = AppType.label)
         profile.supportMethods.forEachIndexed { index, item ->

@@ -12,8 +12,12 @@ wear/src/main/assets/wesad_demo.json 에 저장한다. 값은 정규화·리샘�
   평상시 3개 normal → 스트레스 0.99 / 0.98 / 0.99  → 관찰 약 5분에 사건 생성.
 (S2 스트레스 구간은 최고 0.78이라 alert 기준을 넘지 못했다.)
 
+윈도우(60초)마다 서버와 같은 특징(심박·EDA·움직임)도 미리 계산해 넣는다 (--backend 지정 시).
+서버 AI 의 계산값은 API 로 나오지 않으므로, 워치가 윈도우마다 이 값을 폰에 보내 04 그래프를 그린다.
+계산은 백엔드 레포의 replay/model_features.py 를 그대로 쓴다 (numpy, scipy 필요).
+
 사용:
-  python tools/export_wesad_replay.py --pkl <WESAD>/S7/S7.pkl
+  python tools/export_wesad_replay.py --pkl <WESAD>/S7/S7.pkl --backend <Backend 레포 경로>
   python tools/export_wesad_replay.py --pkl <S7.pkl> --segment baseline:401:180 --segment stress:3127:180
 """
 import argparse
@@ -41,6 +45,7 @@ def main():
     ap.add_argument("--pkl", required=True, help="WESAD S<번호>.pkl (신뢰할 수 있는 원본 파일만)")
     ap.add_argument("--segment", action="append", help="label:startSecond:seconds (여러 번 지정 가능)")
     ap.add_argument("--out", default=str(DEFAULT_OUT))
+    ap.add_argument("--backend", help="백엔드 레포 경로 (replay/model_features.py 로 윈도우 특징 계산)")
     args = ap.parse_args()
     segments = [parse_segment(s) for s in (args.segment or DEFAULT_SEGMENTS)]
 
@@ -62,18 +67,37 @@ def main():
                 raise SystemExit(f"NaN/Infinity 포함: {label} {s}초")
             batches.append({"bvp": b, "acc": a, "eda": e})
 
+    windows = []
+    if args.backend:
+        import sys
+        sys.path.insert(0, str(Path(args.backend) / "replay"))
+        from model_features import extract_features
+        for w in range(len(batches) // 60):
+            rows = batches[w * 60:(w + 1) * 60]
+            f = extract_features({
+                "sampleRatesHz": RATES,
+                "bvp": [v for r in rows for v in r["bvp"]],
+                "acc": [a for r in rows for a in r["acc"]],
+                "eda": [v for r in rows for v in r["eda"]],
+            })
+            windows.append({"hrMean": f["hr_mean"], "edaMean": f["eda_mean"],
+                            "accMean": f["acc_mean"], "accStd": f["acc_std"]})
+
     out = {
         "schemaVersion": 1,
         "sourceType": "WESAD_REPLAY",
         "subjectId": str(data["subject"]),
         "sampleRatesHz": RATES,
         "segments": [{"label": l, "sourceStartSecond": st, "seconds": sec} for l, st, sec in segments],
+        "windows": windows,
         "batches": batches,
     }
     path = Path(args.out)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, separators=(",", ":"), allow_nan=False), encoding="utf-8")
-    print(f"{path} : {len(batches)}개 배치, {path.stat().st_size // 1024}KB")
+    print(f"{path} : {len(batches)}개 배치, 윈도우 특징 {len(windows)}개, {path.stat().st_size // 1024}KB")
+    for i, w in enumerate(windows):
+        print(f"  윈도우 {i + 1}: {w}")
 
 
 if __name__ == "__main__":

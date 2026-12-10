@@ -18,7 +18,29 @@ object WatchProtocol {
     /** 워치 → 폰 채널 경로: /audio/{eventId}/{sessionId}/{recordingStartMs}/{recordingEndMs} */
     const val AUDIO_PREFIX = "/audio"
 
+    /**
+     * 워치 → 폰 메시지: 60초 윈도우 생체신호 요약 (04 그래프용).
+     * data: JSON {"sessionId","index","hrMean"(null 가능),"edaMean","accMean","accStd"}
+     */
+    const val SENSOR_WINDOW = "/sensor/window"
+
     data class AudioClipInfo(val eventId: Long, val sessionId: Long, val startMs: Long, val endMs: Long)
+
+    /** 워치가 보낸 60초 생체신호 요약. hrMean 은 측정 품질이 낮으면 null */
+    data class SensorWindow(
+        val sessionId: Long,
+        val index: Int,
+        val hrMean: Double?,
+        val edaMean: Double?,
+        val accMean: Double?,
+        val accStd: Double?,
+    )
+
+    fun parseSensorWindow(data: ByteArray): SensorWindow? = runCatching {
+        val o = org.json.JSONObject(String(data, Charsets.UTF_8))
+        fun num(key: String) = if (o.isNull(key)) null else o.optDouble(key).takeIf { !it.isNaN() }
+        SensorWindow(o.getLong("sessionId"), o.getInt("index"), num("hrMean"), num("edaMean"), num("accMean"), num("accStd"))
+    }.getOrNull()
 
     fun parseAudioPath(path: String): AudioClipInfo? {
         val parts = path.removePrefix("$AUDIO_PREFIX/").split('/')

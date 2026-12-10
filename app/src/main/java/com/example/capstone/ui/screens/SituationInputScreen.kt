@@ -44,7 +44,7 @@ fun SituationInputScreen(
             InfoCard(label = "AI가 정리한 상황", body = "녹음을 듣고 상황을 정리하고 있어요. 1~2분 걸릴 수 있어요.")
         }
         if (highlight != null && highlightFile != null) {
-            HighlightPlayerCard(file = highlightFile, highlight = highlight)
+            HighlightPlayerCard(file = highlightFile, highlight = highlight, analyzed = !aiSummary.isNullOrBlank())
         }
         Text("아는 상황을 말로 알려주세요 (선택)", style = AppType.sectionTitle)
         VoiceInputSection(

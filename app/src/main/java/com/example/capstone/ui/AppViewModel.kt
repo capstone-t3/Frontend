@@ -1,5 +1,6 @@
 package com.example.capstone.ui
 
+import com.example.capstone.watch.WatchSensorWindows
 import android.app.Application
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -14,20 +15,26 @@ import com.example.capstone.data.remote.ApiClient
 import com.example.capstone.data.remote.CapstoneApi
 import com.example.capstone.data.remote.EventConfirmationRequest
 import com.example.capstone.data.remote.EventContextUpdateRequest
+import com.example.capstone.data.remote.CandidateRatingRequest
 import com.example.capstone.data.remote.EventCreateRequest
 import com.example.capstone.data.remote.FeedbackTextRequest
 import com.example.capstone.data.remote.GuidanceResponse
 import com.example.capstone.data.remote.SituationConfirmationRequest
 import com.example.capstone.data.audioHighlight
 import com.example.capstone.data.remote.EventDetailResponse
+import com.example.capstone.data.guardianQuestion
 import com.example.capstone.data.situationText
 import com.example.capstone.data.toAlert
 import com.example.capstone.data.toRecord
 import com.example.capstone.data.toRequest
 import com.example.capstone.data.toUi
+import com.example.capstone.debug.PhoneMicTest
+import com.example.capstone.debug.DemoRecording
 import com.example.capstone.debug.ReplayPlayer
 import com.example.capstone.model.ActionCandidate
 import com.example.capstone.model.AudioHighlight
+import com.example.capstone.model.BasicSupport
+import com.example.capstone.model.CandidateRating
 import com.example.capstone.model.ChildProfile
 import com.example.capstone.model.DetectionAlert
 import com.example.capstone.model.DistressAnswer
@@ -36,6 +43,7 @@ import com.example.capstone.model.SessionStatus
 import com.example.capstone.model.SignalPoint
 import com.example.capstone.model.SignalTrend
 import com.example.capstone.notification.StressAlertNotifier
+import com.example.capstone.recording.ObservationRecordingService
 import com.example.capstone.recording.RecordingFiles
 import com.example.capstone.watch.CaptureDispatcher
 import com.example.capstone.watch.WatchLink
@@ -48,6 +56,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlin.math.sqrt
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import java.io.File
 import java.io.IOException
@@ -130,6 +139,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var audioHighlightClipStart: Long? = null
     var candidates by mutableStateOf<List<ActionCandidate>>(emptyList())
         private set
+    /** 맞춤 후보가 없거나 만드는 중일 때도 보여줄 기본 대응 (서버 basicSupport) */
+    var basicSupport by mutableStateOf<BasicSupport?>(null)
+        private set
+    /** 서버가 맞춤 후보를 보류한 이유 (WITHHELD). 정보 부족과 구분해서 08 화면에 표시 */
+    var withheldReason by mutableStateOf<String?>(null)
+        private set
+    /** 보류(WITHHELD)·정보 부족일 때 서버가 보호자에게 되묻는 질문. 08 화면에 보여주고, 답하면 후보를 다시 만든다 */
+    var guidanceQuestions by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** 후보별 도움 평가 (서버 후보 ID → 평가) */
+    var candidateRatings by mutableStateOf<Map<Long, CandidateRating>>(emptyMap())
+        private set
     var guidanceState by mutableStateOf(GuidanceState.IDLE)
         private set
     var resultTranscript by mutableStateOf("")
@@ -139,6 +160,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) { RecordingFiles.prune(app) }
+        // 워치가 60초마다 보내는 생체신호 요약 → 감지 시 04 그래프
+        viewModelScope.launch {
+            WatchSensorWindows.flow.collect { w ->
+                if (w.sessionId != sessionId) return@collect
+                signalHistory += SignalPoint(w.hrMean, w.edaMean, w.accMean, w.accStd, null, "watch", false)
+            }
+        }
         store.childId?.let(::loadProfile)
         if (sessionId != null) {
             startSessionPolling()
@@ -247,6 +275,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         sessionId = res.sessionId
         sessionStartedAt = startedAt
         updateRecordingStopped(false)
+        signalHistory.clear()
         startSessionPolling()
         ensureRecording()
         if (ReplayPlayer.ENABLED) startReplay()
@@ -299,9 +328,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         handleDetection(event.eventId, event.detectedAt, event.toAlert())
     }
 
-    /** 알림 직전 [TREND_MINUTES]분 + 알림 시점. 평소 범위는 이번 세션의 normal 윈도우 전체로 계산 */
+    /**
+     * 알림 직전 [TREND_MINUTES]분 + 알림 시점. 마지막 윈도우를 알림 시점으로 표시한다.
+     * 평소 범위: AI 판단이 normal 인 윈도우. 워치 요약처럼 AI 판단이 없으면
+     * 감지에 쓰인 마지막 [DETECTION_WINDOWS]개를 뺀 이전 윈도우로 계산 (서버는 연속 2개 윈도우로 감지).
+     */
     private fun buildSignalTrend(): SignalTrend {
         val normal = signalHistory.filter { it.status == "normal" }
+            .ifEmpty { signalHistory.dropLast(DETECTION_WINDOWS) }
+        val points = signalHistory.takeLast(TREND_MINUTES + 1).let { pts ->
+            if (pts.isEmpty() || pts.any { it.alert }) pts else pts.dropLast(1) + pts.last().copy(alert = true)
+        }
         fun range(values: List<Double>): ClosedFloatingPointRange<Double>? {
             if (values.size < 3) return null
             val mean = values.average()
@@ -309,7 +346,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return (mean - sd)..(mean + sd)
         }
         return SignalTrend(
-            points = signalHistory.takeLast(TREND_MINUTES + 1),
+            points = points,
             hrNormal = range(normal.mapNotNull { it.hrMean }),
             edaNormal = range(normal.mapNotNull { it.edaMean }),
             accStdNormal = range(normal.mapNotNull { it.accStd }),
@@ -330,6 +367,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         captureRequested: Boolean = false,
     ) {
         seenEventIds += eventId // 폴링에서 같은 이벤트로 또 알리지 않게
+        // 발표 데모: 감지를 3분으로 앞당기려고 워치 재생의 평상시 구간을 1분으로 줄였으므로,
+        // 04 그래프는 원래 기록(평상시 3분 → 스트레스 3분, demo_trend.json)으로 그린다
+        if (DemoRecording.ENABLED && eventId !in signalTrends) {
+            runCatching { withContext(Dispatchers.IO) { ReplayPlayer.demoSignalPoints(getApplication()) } }
+                .onFailure { Log.w("Demo", "데모 그래프 로드 실패", it) }
+                .getOrNull()?.let { all ->
+                    // 원래 흐름(감지 약 5분)에서 감지 시점까지 쌓인 윈도우 수 = 5 (평상시 3 + 스트레스 2)
+                    val demo = all.take(DEMO_GRAPH_WINDOWS).let { w ->
+                        w.mapIndexed { i, p -> p.copy(alert = i == w.lastIndex) }
+                    }
+                    signalHistory.clear()
+                    signalHistory += demo
+                    signalTrends = signalTrends + (eventId to buildSignalTrend())
+                }
+        }
+        // 서버 감지: 워치가 보낸 윈도우 요약으로 04 그래프 (세션이 끝나기 전에 만들어 둠)
+        if (eventId !in signalTrends && signalHistory.size >= 2) {
+            signalTrends = signalTrends + (eventId to buildSignalTrend())
+        }
         if (captureRequested) updateRecordingStopped(true) else captureAudio(eventId, detectedAt)
         if (openDirectly != null) openDirectly(alert) else deliverAlert(alert)
         endSessionAfterDetection()
@@ -375,6 +431,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun ensureRecording() {
         val sid = sessionId ?: return
         if (recordingStopped) return
+        if (PhoneMicTest.ENABLED) {
+            // 테스트: 녹음은 폰 마이크로 (워치에도 세션 시작은 보냄 → 생체신호는 워치가 보냄)
+            if (!ObservationRecordingService.hasMicPermission(getApplication())) {
+                send("마이크 권한이 없어 폰으로 녹음하지 못해요.")
+            } else {
+                ObservationRecordingService.start(getApplication(), sid, sessionStartedAt ?: 0L)
+            }
+        }
         WatchLink.startSession(getApplication(), sid, sessionStartedAt ?: 0L) { sent ->
             if (sent == 0) send("워치가 연결되어 있지 않아 소리를 녹음하지 못해요.")
         }
@@ -394,12 +458,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val millis = parseServerTime(detectedAt)
             ?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
             ?: System.currentTimeMillis()
-        WatchLink.capture(getApplication(), eventId, millis)
+        if (PhoneMicTest.ENABLED) {
+            ObservationRecordingService.captureEvent(getApplication(), eventId, millis)
+        } else {
+            WatchLink.capture(getApplication(), eventId, millis)
+        }
         updateRecordingStopped(true)
     }
 
     private fun clearSessionLocal() {
         if (sessionId != null) WatchLink.endSession(getApplication())
+        // 폰 녹음 중이면 끝냄 (기다리던 업로드는 서비스가 끝까지 올림)
+        ObservationRecordingService.stop(getApplication())
         sessionJob?.cancel()
         sessionJob = null
         replayJob?.cancel()
@@ -493,6 +563,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun debugCreateEvent(openDirectly: Boolean, onOpen: (DetectionAlert) -> Unit) = runBusy {
         val sid = sessionId ?: error("관찰 세션이 없어요.")
         val event = api.createEvent(sid, EventCreateRequest(detectedAt = nowForServer()))
+        // 워치 윈도우(60초마다 1개)가 아직 부족하면 04 그래프는 기록 데이터(WESAD 평상시 → 스트레스)로 채운다
+        if (signalHistory.size < DEBUG_MIN_REAL_WINDOWS) {
+            val demo = runCatching {
+                withContext(Dispatchers.IO) { ReplayPlayer.demoSignalPoints(getApplication()) }
+            }.onFailure { Log.w("Debug", "데모 생체신호 로드 실패", it) }.getOrNull()
+            if (demo != null) {
+                signalHistory.clear()
+                signalHistory += demo
+                signalTrends = signalTrends + (event.eventId to buildSignalTrend())
+            }
+        }
         handleDetection(event.eventId, event.detectedAt, event.toAlert(), onOpen.takeIf { openDirectly })
     }
 
@@ -530,6 +611,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         incidentJob = viewModelScope.launch {
             isSummaryLoading = aiSummary == null
             var pollsAfterSummary = 0
+            var situationRequests = 0
             try {
                 repeat(SUMMARY_POLL_COUNT) {
                     // 상황 정리가 나온 뒤에도 하이라이트 구간은 조금 늦게 나올 수 있어 잠깐 더 기다림
@@ -537,13 +619,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         return@launch
                     }
                     delay(POLL_SHORT_MS)
-                    val event = runCatching { api.getEvent(eventId) }.getOrNull() ?: return@repeat
+                    var event = runCatching { api.getEvent(eventId) }.getOrNull() ?: return@repeat
+                    // 서버는 녹음 처리(음성 인식)가 끝나도 상황 정리를 저절로 만들지 않음 → 06 에서 바로 요청
+                    // AI 가 가끔 형식에 안 맞는 결과를 내 실패(AI_INPUT_OR_RESULT_INVALID)하므로 실패하면 한 번 더 요청
+                    val situationFailed = event.aiProcessing?.status == "FAILED"
+                    if (event.situation == null && event.incidentAudio?.status == "COMPLETED" &&
+                        (situationRequests == 0 || (situationFailed && situationRequests < SITUATION_REQUEST_MAX))
+                    ) {
+                        if (situationFailed) Log.w("Situation", "06 상황 정리 실패(${event.aiProcessing?.failureCode}) → 다시 요청")
+                        situationRequests++
+                        event = try {
+                            api.createAudioSituation(eventId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w("Situation", "06 녹음 상황 정리 요청 실패: ${(e as? HttpException)?.code() ?: e.message}")
+                            runCatching { api.getEvent(eventId) }.getOrDefault(event)
+                        }
+                    }
                     aiSummary = event.situationText()
                     updateHighlight(event)
                     val audioPending = event.incidentAudio?.status in AUDIO_PENDING_STATUSES
-                    val situationPending = event.situation?.status in SITUATION_PENDING_STATUSES
+                    val situationPending = event.situation?.status in SITUATION_PENDING_STATUSES ||
+                        event.aiProcessing?.status in SITUATION_PENDING_STATUSES
+                    val canRetry = event.aiProcessing?.status == "FAILED" && situationRequests < SITUATION_REQUEST_MAX
                     // 녹음도 없고 정리 중인 것도 없으면 더 기다릴 필요 없음
-                    if (aiSummary == null && !audioPending && !situationPending) return@launch
+                    if (aiSummary == null && !audioPending && !situationPending && !canRetry) return@launch
                 }
             } finally {
                 isSummaryLoading = false
@@ -564,6 +665,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         incidentJob?.cancel()
         candidates = emptyList()
+        withheldReason = null
+        guidanceQuestions = emptyList()
         guidanceState = GuidanceState.LOADING
         incidentJob = viewModelScope.launch {
             try {
@@ -594,6 +697,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 정보가 부족하다고 판단됨 → 서버가 확인·가이드 생성을 받지 않음(409) → 08 "정보 더 넣기" 화면
                 val situation = event.situation
                 if (situation?.insufficientInformation == true) {
+                    // 가이드는 안 만들어도 기본 대응은 있으면 보여줌
+                    val guidance = runCatching { api.getGuidance(eventId) }
+                        .onFailure { if (it is CancellationException) throw it }
+                        .getOrNull()
+                    guidance?.basicSupport?.toUi()?.let { basicSupport = it }
+                    guidanceQuestions = (guidance?.questions.orEmpty() + listOfNotNull(situation.guardianQuestion()))
+                        .filter { it.isNotBlank() }.distinct()
                     guidanceState = GuidanceState.DONE
                     return@launch
                 }
@@ -729,17 +839,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 가이드가 확정(READY/WITHHELD)됐으면 화면 상태에 반영하고 true */
     private fun applyGuidance(guidance: GuidanceResponse?): Boolean {
+        guidance?.basicSupport?.toUi()?.let { basicSupport = it }
         when (guidance?.status) {
             "READY" -> {
                 candidates = guidance.candidates.mapIndexed { i, c -> c.toUi(i) }
                 guidance.summary?.takeIf { it.isNotBlank() }?.let { situationSummary = it }
                 refreshHighlight(guidance.eventId ?: currentAlert.eventId)
             }
-            "WITHHELD" -> candidates = emptyList()
+            "WITHHELD" -> {
+                candidates = emptyList()
+                withheldReason = guidance.withheldReason?.takeIf { it.isNotBlank() }
+                guidanceQuestions = guidance.questions.filter { it.isNotBlank() }
+            }
             else -> return false
         }
         guidanceState = GuidanceState.DONE
         return true
+    }
+
+    /** 09 대응 결과 화면에서 07 후보에 "도움됐어요/도움 안됐어요". 다시 누르면 서버의 기존 평가가 바뀐다 */
+    fun rateCandidate(candidate: ActionCandidate, rating: CandidateRating) {
+        val candidateId = candidate.serverId ?: return
+        val eventId = currentAlert.eventId.takeIf { it > 0 } ?: return
+        val before = candidateRatings[candidateId]
+        candidateRatings = candidateRatings + (candidateId to rating) // 먼저 화면에 반영
+        viewModelScope.launch {
+            try {
+                api.rateCandidate(eventId, candidateId, CandidateRatingRequest(rating.outcome))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Guidance", "후보 평가 실패 (candidate=$candidateId)", e)
+                candidateRatings = if (before == null) candidateRatings - candidateId
+                else candidateRatings + (candidateId to before)
+                send("평가를 저장하지 못했어요. 다시 눌러 주세요.")
+            }
+        }
     }
 
     // ───────────────────────── 09 대응 결과 ─────────────────────────
@@ -763,6 +898,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         audioHighlightClipStart = null
         highlightFile = null
         candidates = emptyList()
+        basicSupport = null
+        withheldReason = null
+        guidanceQuestions = emptyList()
+        candidateRatings = emptyMap()
         guidanceState = GuidanceState.IDLE
         guidanceRequestedFor = null
         resultTranscript = ""
@@ -840,3 +979,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
 /** 04 그래프에 보여줄 알림 직전 구간 (분 = 윈도우 수) */
 private const val TREND_MINUTES = 15
+/** 서버 운영 기준: 연속 윈도우 몇 개로 감지하는지 (평소 범위 계산에서 제외) */
+private const val DETECTION_WINDOWS = 2
+/** [디버그] 이벤트 바로 만들기: 워치 윈도우가 이보다 적으면 04 그래프를 기록 데이터로 채움 */
+private const val DEBUG_MIN_REAL_WINDOWS = 4
+/** [발표 데모] 04 그래프에 쓰는 기록 윈도우 수 */
+private const val DEMO_GRAPH_WINDOWS = 5
+
+/** 06: 녹음 상황 정리 요청 최대 횟수 (첫 요청 + AI 실패 시 다시 요청) */
+private const val SITUATION_REQUEST_MAX = 2

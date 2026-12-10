@@ -21,7 +21,7 @@ import com.example.capstone.notification.AlertIntent
 import com.example.capstone.notification.StressAlertNotifier
 import com.example.capstone.ui.navigation.AppNavHost
 import com.example.capstone.ui.theme.CapstoneTheme
-import com.example.capstone.ui.theme.SurfaceWhite
+import com.example.capstone.ui.theme.AppBackground
 
 class MainActivity : ComponentActivity() {
 
@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
                 AppNavHost(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(SurfaceWhite)
+                        .background(AppBackground)
                         .safeDrawingPadding(),
                     pendingAlert = pendingAlert,
                     onPendingAlertConsumed = { pendingAlert = null },

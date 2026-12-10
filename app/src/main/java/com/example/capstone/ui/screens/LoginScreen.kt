@@ -2,7 +2,10 @@ package com.example.capstone.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +20,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import com.example.capstone.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -30,7 +37,9 @@ import com.example.capstone.ui.components.ScreenLayout
 import com.example.capstone.ui.components.SecondaryButton
 import com.example.capstone.ui.theme.AppType
 import com.example.capstone.ui.theme.CapstoneTheme
-import com.example.capstone.ui.theme.SurfaceMuted
+import com.example.capstone.ui.theme.LogoGradientBottom
+import com.example.capstone.ui.theme.LogoGradientTop
+import com.example.capstone.ui.theme.LogoText
 
 /** A2. 로그인 */
 @Composable
@@ -55,16 +64,30 @@ fun LoginScreen(
             SecondaryButton(text = "회원가입", onClick = onGoSignUp)
         },
     ) {
-        // 앱 로고 자리. 로고가 정해지면 Image 로 교체
-        Box(
+        // Logo: 노란 그라데이션 + 토닥 마크 + 서비스 이름
+        Column(
             Modifier
                 .fillMaxWidth()
-                .height(120.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(SurfaceMuted),
-            contentAlignment = Alignment.Center,
+                .height(168.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Brush.verticalGradient(listOf(LogoGradientTop, LogoGradientBottom))),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         ) {
-            Text("앱 로고 / 이름", style = AppType.label.copy(fontSize = 16.sp))
+            Image(
+                painter = painterResource(R.drawable.ic_todak_mark),
+                contentDescription = null,
+                modifier = Modifier.size(52.dp),
+            )
+            Text(
+                "토닥",
+                style = AppType.title.copy(
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.36.sp,
+                    color = LogoText,
+                ),
+            )
         }
         LabeledTextField(
             label = "이메일",

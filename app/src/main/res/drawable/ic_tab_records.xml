@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma Icon/기록 (선 아이콘). 색은 Compose 에서 tint 로 지정 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="25.8"
+    android:viewportHeight="25.8">
+    <path
+        android:pathData="M6.9,8.66471H18.9M6.9,13.6059H18.9M6.9,18.5471H13.7571M3.47143,0.9H22.3286C24.0429,0.9 24.9,1.60588 24.9,3.01765V22.7824C24.9,24.1941 24.0429,24.9 22.3286,24.9H3.47143C1.75714,24.9 0.9,24.1941 0.9,22.7824V3.01765C0.9,1.60588 1.75714,0.9 3.47143,0.9Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

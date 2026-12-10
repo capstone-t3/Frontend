@@ -100,7 +100,7 @@ fun ObservingScreen(
         }
         WatchText(recordingText, watchStyle(13.sp, FontWeight.Medium, WatchTextMuted))
         if (sensorSeconds != null) {
-            WatchText("생체신호 전송 ${formatMinSec(sensorSeconds.toLong())}", watchStyle(12.sp, color = WatchTextMuted))
+            WatchText("생체신호 전송 중", watchStyle(12.sp, color = WatchTextMuted))
         }
         WatchText("종료는 보호자 앱에서", watchStyle(12.sp, color = WatchTextMuted))
     }

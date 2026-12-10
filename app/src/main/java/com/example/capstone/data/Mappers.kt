@@ -161,6 +161,10 @@ fun EventDetailResponse.situationText(): String? {
     return text.ifBlank { null }
 }
 
+/** 상황 정리가 보호자에게 되묻는 질문 (guardianSummary.confirmationQuestion). 없으면 null */
+fun AiRecordResponse.guardianQuestion(): String? =
+    (guardianSummary as? JsonObject)?.string("confirmationQuestion")
+
 /**
  * 다시 들어볼 녹음 구간. 서버 시간(세션 기준)을 녹음 파일 기준으로 바꾼다.
  * 서버가 아직 안 만들었거나 형식이 다르면 null.

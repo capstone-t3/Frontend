@@ -34,6 +34,7 @@ import com.example.capstone.model.TagTone
 import com.example.capstone.ui.theme.AppType
 import com.example.capstone.ui.theme.BorderGray
 import com.example.capstone.ui.theme.SurfaceWhite
+import com.example.capstone.ui.theme.Primary
 
 private val CardShape = RoundedCornerShape(12.dp)
 
@@ -132,6 +133,40 @@ fun ActionCard(
     }
 }
 
+/** 09 대응 결과: 해 본 후보 1개에 "도움됐어요/도움 안됐어요" 평가 (서버 후보 ID 가 없으면 표시 안 함) */
+@Composable
+fun CandidateRatingCard(
+    candidate: ActionCandidate,
+    rating: CandidateRating?,
+    onRate: (CandidateRating) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (candidate.serverId == null) return
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(SurfaceWhite)
+            .border(1.dp, BorderGray, CardShape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(candidate.title, style = AppType.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton(
+                text = "도움됐어요",
+                selected = rating == CandidateRating.HELPED,
+                onClick = { onRate(CandidateRating.HELPED) },
+            )
+            PillButton(
+                text = "도움 안됐어요",
+                selected = rating == CandidateRating.DID_NOT_HELP,
+                onClick = { onRate(CandidateRating.DID_NOT_HELP) },
+            )
+        }
+    }
+}
+
 /** 카드 안의 작은 둥근 버튼. selected 면 검정 배경 */
 @Composable
 private fun PillButton(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -139,14 +174,14 @@ private fun PillButton(text: String, selected: Boolean, onClick: () -> Unit, mod
     Box(
         modifier
             .clip(shape)
-            .background(if (selected) Ink else SurfaceWhite)
-            .border(1.dp, if (selected) Ink else BorderGray, shape)
+            .background(if (selected) Primary else SurfaceWhite)
+            .border(1.dp, if (selected) Primary else BorderGray, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.selected = selected }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = AppType.captionMedium.copy(color = if (selected) SurfaceWhite else Ink))
+        Text(text, style = AppType.captionMedium.copy(color = Ink))
     }
 }
 

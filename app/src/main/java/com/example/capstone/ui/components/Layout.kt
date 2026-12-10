@@ -17,7 +17,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.annotation.DrawableRes
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.res.painterResource
+import com.example.capstone.R
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +36,10 @@ import com.example.capstone.ui.theme.BorderGray
 import com.example.capstone.ui.theme.Ink
 import com.example.capstone.ui.theme.SurfaceWhite
 import com.example.capstone.ui.theme.TextSecondary
+import com.example.capstone.ui.theme.AppBackground
+import com.example.capstone.ui.theme.Accent
+import com.example.capstone.ui.theme.TabActiveText
+import com.example.capstone.ui.theme.TabInactiveIcon
 
 @Composable
 fun AppDivider(modifier: Modifier = Modifier) {
@@ -113,7 +121,7 @@ fun ScreenLayout(
     Column(
         modifier
             .fillMaxSize()
-            .background(SurfaceWhite)
+            .background(AppBackground)
     ) {
         header()
         Column(
@@ -139,7 +147,11 @@ fun ScreenLayout(
     }
 }
 
-enum class MainTab(val label: String) { HOME("홈"), RECORDS("기록"), SETTINGS("설정") }
+enum class MainTab(val label: String, @DrawableRes val iconRes: Int) {
+    HOME("홈", R.drawable.ic_tab_home),
+    RECORDS("기록", R.drawable.ic_tab_records),
+    SETTINGS("설정", R.drawable.ic_tab_settings),
+}
 
 @Composable
 fun BottomTabBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
@@ -161,16 +173,16 @@ fun BottomTabBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 ) {
-                    // 와이어프레임의 원형 아이콘 자리. 실제 아이콘이 정해지면 교체.
-                    Box(
-                        Modifier
-                            .size(22.dp)
-                            .background(if (isSelected) Ink else BorderGray, CircleShape)
+                    Icon(
+                        painter = painterResource(tab.iconRes),
+                        contentDescription = null, // 아래 라벨이 읽힘
+                        tint = if (isSelected) Accent else TabInactiveIcon,
+                        modifier = Modifier.size(24.dp),
                     )
                     Text(
                         text = tab.label,
                         style = AppType.caption.copy(
-                            color = if (isSelected) Ink else TextSecondary,
+                            color = if (isSelected) TabActiveText else TextSecondary,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                         ),
                     )

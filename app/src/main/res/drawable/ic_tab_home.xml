@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma Icon/홈 (선 아이콘). 색은 Compose 에서 tint 로 지정 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="25.8"
+    android:viewportHeight="25.8">
+    <path
+        android:pathData="M0.9,11.4882L12.9,0.9L24.9,11.4882V23.4882C24.9,24.4294 24.4556,24.9 23.5667,24.9H16.9V15.7235H8.9V24.9H2.23333C1.34444,24.9 0.9,24.4294 0.9,23.4882V11.4882Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

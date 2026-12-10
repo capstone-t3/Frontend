@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.example.capstone.wear.recording.WatchRecordingService
+import com.example.capstone.wear.sensor.GalaxySensorStreamer
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.combinedClickable
@@ -49,10 +50,11 @@ class MainActivity : ComponentActivity() {
         WatchRecordingService.resumeIfPending(this)
     }
 
-    /** 관찰 중 녹음(마이크)과 "앱을 열어 주세요" 알림 권한 */
+    /** 관찰 중 녹음(마이크), 생체신호(신체 센서), "앱을 열어 주세요" 알림 권한 */
     private fun requestMissingPermissions() {
         val needed = buildList {
             add(Manifest.permission.RECORD_AUDIO)
+            addAll(GalaxySensorStreamer.requiredPermissions())
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (needed.isNotEmpty()) permissionLauncher.launch(needed.toTypedArray())
@@ -104,8 +106,10 @@ private fun elapsedSince(startedAt: Long): Long {
     var elapsed by remember { mutableLongStateOf(0L) }
     LaunchedEffect(startedAt) {
         while (true) {
-            elapsed = ((System.currentTimeMillis() - startedAt) / 1000).coerceAtLeast(0)
-            delay(1000)
+            val ms = System.currentTimeMillis() - startedAt
+            elapsed = (ms / 1000).coerceAtLeast(0)
+            // 초가 바뀌는 순간에 맞춰 갱신 → 같은 시작 시각을 쓰는 폰 화면과 같은 때에 숫자가 바뀐다
+            delay(1000 - Math.floorMod(ms, 1000L))
         }
     }
     return elapsed

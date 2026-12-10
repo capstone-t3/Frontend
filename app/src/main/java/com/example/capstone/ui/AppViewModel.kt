@@ -22,12 +22,14 @@ import com.example.capstone.data.remote.GuidanceResponse
 import com.example.capstone.data.remote.SituationConfirmationRequest
 import com.example.capstone.data.audioHighlight
 import com.example.capstone.data.remote.EventDetailResponse
+import com.example.capstone.data.guardianQuestion
 import com.example.capstone.data.situationText
 import com.example.capstone.data.toAlert
 import com.example.capstone.data.toRecord
 import com.example.capstone.data.toRequest
 import com.example.capstone.data.toUi
 import com.example.capstone.debug.PhoneMicTest
+import com.example.capstone.debug.DemoRecording
 import com.example.capstone.debug.ReplayPlayer
 import com.example.capstone.model.ActionCandidate
 import com.example.capstone.model.AudioHighlight
@@ -142,6 +144,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** 서버가 맞춤 후보를 보류한 이유 (WITHHELD). 정보 부족과 구분해서 08 화면에 표시 */
     var withheldReason by mutableStateOf<String?>(null)
+        private set
+    /** 보류(WITHHELD)·정보 부족일 때 서버가 보호자에게 되묻는 질문. 08 화면에 보여주고, 답하면 후보를 다시 만든다 */
+    var guidanceQuestions by mutableStateOf<List<String>>(emptyList())
         private set
     /** 후보별 도움 평가 (서버 후보 ID → 평가) */
     var candidateRatings by mutableStateOf<Map<Long, CandidateRating>>(emptyMap())
@@ -362,6 +367,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         captureRequested: Boolean = false,
     ) {
         seenEventIds += eventId // 폴링에서 같은 이벤트로 또 알리지 않게
+        // 발표 데모: 감지를 3분으로 앞당기려고 워치 재생의 평상시 구간을 1분으로 줄였으므로,
+        // 04 그래프는 원래 기록(평상시 3분 → 스트레스 3분, demo_trend.json)으로 그린다
+        if (DemoRecording.ENABLED && eventId !in signalTrends) {
+            runCatching { withContext(Dispatchers.IO) { ReplayPlayer.demoSignalPoints(getApplication()) } }
+                .onFailure { Log.w("Demo", "데모 그래프 로드 실패", it) }
+                .getOrNull()?.let { all ->
+                    // 원래 흐름(감지 약 5분)에서 감지 시점까지 쌓인 윈도우 수 = 5 (평상시 3 + 스트레스 2)
+                    val demo = all.take(DEMO_GRAPH_WINDOWS).let { w ->
+                        w.mapIndexed { i, p -> p.copy(alert = i == w.lastIndex) }
+                    }
+                    signalHistory.clear()
+                    signalHistory += demo
+                    signalTrends = signalTrends + (eventId to buildSignalTrend())
+                }
+        }
         // 서버 감지: 워치가 보낸 윈도우 요약으로 04 그래프 (세션이 끝나기 전에 만들어 둠)
         if (eventId !in signalTrends && signalHistory.size >= 2) {
             signalTrends = signalTrends + (eventId to buildSignalTrend())
@@ -646,6 +666,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         incidentJob?.cancel()
         candidates = emptyList()
         withheldReason = null
+        guidanceQuestions = emptyList()
         guidanceState = GuidanceState.LOADING
         incidentJob = viewModelScope.launch {
             try {
@@ -677,9 +698,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val situation = event.situation
                 if (situation?.insufficientInformation == true) {
                     // 가이드는 안 만들어도 기본 대응은 있으면 보여줌
-                    runCatching { api.getGuidance(eventId) }
+                    val guidance = runCatching { api.getGuidance(eventId) }
                         .onFailure { if (it is CancellationException) throw it }
-                        .getOrNull()?.basicSupport?.toUi()?.let { basicSupport = it }
+                        .getOrNull()
+                    guidance?.basicSupport?.toUi()?.let { basicSupport = it }
+                    guidanceQuestions = (guidance?.questions.orEmpty() + listOfNotNull(situation.guardianQuestion()))
+                        .filter { it.isNotBlank() }.distinct()
                     guidanceState = GuidanceState.DONE
                     return@launch
                 }
@@ -825,6 +849,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "WITHHELD" -> {
                 candidates = emptyList()
                 withheldReason = guidance.withheldReason?.takeIf { it.isNotBlank() }
+                guidanceQuestions = guidance.questions.filter { it.isNotBlank() }
             }
             else -> return false
         }
@@ -832,7 +857,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    /** 07 후보의 "도움됐어요/도움 안됐어요". 다시 누르면 서버의 기존 평가가 바뀐다 */
+    /** 09 대응 결과 화면에서 07 후보에 "도움됐어요/도움 안됐어요". 다시 누르면 서버의 기존 평가가 바뀐다 */
     fun rateCandidate(candidate: ActionCandidate, rating: CandidateRating) {
         val candidateId = candidate.serverId ?: return
         val eventId = currentAlert.eventId.takeIf { it > 0 } ?: return
@@ -875,6 +900,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         candidates = emptyList()
         basicSupport = null
         withheldReason = null
+        guidanceQuestions = emptyList()
         candidateRatings = emptyMap()
         guidanceState = GuidanceState.IDLE
         guidanceRequestedFor = null
@@ -957,6 +983,8 @@ private const val TREND_MINUTES = 15
 private const val DETECTION_WINDOWS = 2
 /** [디버그] 이벤트 바로 만들기: 워치 윈도우가 이보다 적으면 04 그래프를 기록 데이터로 채움 */
 private const val DEBUG_MIN_REAL_WINDOWS = 4
+/** [발표 데모] 04 그래프에 쓰는 기록 윈도우 수 */
+private const val DEMO_GRAPH_WINDOWS = 5
 
 /** 06: 녹음 상황 정리 요청 최대 횟수 (첫 요청 + AI 실패 시 다시 요청) */
 private const val SITUATION_REQUEST_MAX = 2

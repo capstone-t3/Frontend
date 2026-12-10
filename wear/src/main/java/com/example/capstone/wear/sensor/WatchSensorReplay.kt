@@ -3,24 +3,20 @@ package com.example.capstone.wear.sensor
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import com.example.capstone.wear.BuildConfig
-import com.example.capstone.wear.link.WatchProtocol
 import com.example.capstone.wear.link.WatchSessionState
-import com.google.android.gms.wearable.Wearable
-import kotlinx.coroutines.tasks.await
+import com.example.capstone.wear.sensor.SensorBatchSender.BATCH_MS
+import com.example.capstone.wear.sensor.SensorBatchSender.WINDOW_BATCHES
+import com.example.capstone.wear.sensor.SensorBatchSender.WindowSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.time.Instant
 import java.util.UUID
 
 /**
- * 데모용 생체신호 재생: 워치가 실제 센서 대신 WESAD 손목 원시 신호(assets/[ASSET_FILE])를
+ * [디버그 옵션] 데모용 생체신호 재생: 워치가 실제 센서 대신 WESAD 손목 원시 신호(assets/[ASSET_FILE])를
  * 실제 기기처럼 1초마다 서버 POST /api/v1/sensor-batches 로 보낸다.
  *
  * 그 뒤는 실제 서비스와 같은 경로:
@@ -29,28 +25,22 @@ import java.util.UUID
  *   → 폰 앱이 녹음 확보 요청을 받아 워치에 녹음을 요청 → 보호자 알림(04).
  * 앱이 감지 이벤트를 직접 만들지 않는다.
  *
- * 데이터는 tools/export_wesad_replay.py 로 생성. 기본은 S7 평상시 3분 → 스트레스 3분이라
- * 관찰 시작 약 5분 뒤 서버에서 사건이 생긴다.
- * 실제 워치 센서(Health Services)를 붙이면 이 클래스 대신 측정값을 같은 형식으로 보내면 된다.
+ * 데이터는 tools/export_wesad_replay.py 로 생성. 발표 데모용은 S7 평상시 1분(521~581초) → 스트레스 4분(3127~3367초)이라 관찰 약 3분 뒤 서버에서 사건이 생긴다 (원래: 평상시 3분 → 스트레스 3분,
+ * 약 5분).
+ * 평소에는 꺼 두고([ENABLED] = false) 갤럭시 워치 실제 센서([GalaxySensorStreamer])를 쓴다.
+ * 실제 센서가 없는 에뮬레이터에서 시연·테스트할 때만 켠다.
  */
 object WatchSensorReplay {
-    /** 관찰 세션 동안 자동으로 재생할지 */
-    const val ENABLED = true
+    /** true 면 실제 센서 대신 WESAD 기록을 재생 (에뮬레이터 시연용). 최종본은 false */
+    const val ENABLED = false
     const val ASSET_FILE = "wesad_demo.json"
-    /** 서버 워커가 모으는 윈도우 길이 (배치 수) */
-    const val WINDOW_BATCHES = 60
 
     private const val TAG = "WatchSensor"
-    private const val BATCH_MS = 1000L
     /** 실제 시각보다 이만큼 늦어지면(기기 일시정지·네트워크 지연) 지금 시각에 다시 맞춘다 */
     private const val MAX_LAG_MS = 2000L
-    private val ENDPOINT = "${BuildConfig.API_BASE_URL}api/v1/sensor-batches"
 
     /** 1초 배치 하나. 서버 요청 형식에 맞춰 미리 JSON 으로 만들어 둔다 */
     private class Batch(val bvp: JSONArray, val acc: JSONArray, val eda: JSONArray)
-
-    /** 60초 윈도우 요약 (서버와 같은 특징 추출로 미리 계산). hrMean 은 측정 품질이 낮으면 null */
-    private class WindowSummary(val hrMean: Double?, val edaMean: Double, val accMean: Double, val accStd: Double)
 
     private class Dataset(val subjectId: String, val batches: List<Batch>, val windows: List<WindowSummary>)
 
@@ -110,7 +100,7 @@ object WatchSensorReplay {
         var anchorOffsetMs = (System.currentTimeMillis() - sessionStartedAtMs).coerceAtLeast(0)
         var anchorRealtime = SystemClock.elapsedRealtime()
         var accepted = 0
-        Log.i(TAG, "재생 시작: 세션 $observationSessionId, 스트림 $streamId, ${data.subjectId} ${total}초, 첫 오프셋 ${anchorOffsetMs}ms, $ENDPOINT")
+        Log.i(TAG, "재생 시작: 세션 $observationSessionId, 스트림 $streamId, ${data.subjectId} ${total}초, 첫 오프셋 ${anchorOffsetMs}ms")
         WatchSessionState.setSensor(WatchSessionState.Sensor(0, 0, total))
 
         try {
@@ -129,17 +119,9 @@ object WatchSensorReplay {
                     anchorRealtime = SystemClock.elapsedRealtime() - BATCH_MS
                     offsetMs = anchorOffsetMs
                 }
-                val body = JSONObject()
-                    .put("subjectId", data.subjectId)
-                    .put("sessionId", streamId)
-                    .put("observationSessionId", observationSessionId)
-                    .put("sequence", i)
-                    .put("startOffsetMs", offsetMs)
-                    .put("durationMs", BATCH_MS)
-                    .put("sentAt", Instant.now().toString())
-                    .put("bvp", b.bvp)
-                    .put("acc", b.acc)
-                    .put("eda", b.eda)
+                val body = SensorBatchSender.batchBody(
+                    data.subjectId, streamId, observationSessionId, i, offsetMs, b.bvp, b.acc, b.eda,
+                )
                 // 윈도우의 마지막 배치를 보내면 서버가 바로 감지할 수 있고, 그러면 곧 녹음·재생이 멈춘다.
                 // 04 그래프에 이 윈도우가 빠지지 않도록 요약을 먼저 폰에 보낸다 (취소돼도 끝까지 보냄).
                 // 서버 워커는 다시 맞춘 지점(anchorIndex)부터 60개씩 세므로 같은 기준으로 센다.
@@ -147,10 +129,10 @@ object WatchSensorReplay {
                     // 미리 계산한 요약은 데이터 기준 60초 단위 → 이 윈도우와 가장 많이 겹치는 것
                     val index = ((i - WINDOW_BATCHES + 1) + WINDOW_BATCHES / 2) / WINDOW_BATCHES
                     data.windows.getOrNull(index)?.let {
-                        withContext(NonCancellable) { sendWindowToPhone(context, phoneNodeId, observationSessionId, index, it) }
+                        withContext(NonCancellable) { SensorBatchSender.sendWindowToPhone(context, phoneNodeId, observationSessionId, index, it) }
                     }
                 }
-                val code = withContext(Dispatchers.IO) { post(body) }
+                val code = withContext(Dispatchers.IO) { SensorBatchSender.post(body) }
                 when {
                     code == 202 -> accepted++
                     code in 400..499 -> {
@@ -168,50 +150,6 @@ object WatchSensorReplay {
             Log.i(TAG, "재생 끝: 접수 $accepted/$total")
         } finally {
             WatchSessionState.setSensor(null)
-        }
-    }
-
-    /** 이번 60초 생체신호 요약을 폰으로 (실패해도 재생은 계속) */
-    private suspend fun sendWindowToPhone(context: Context, phoneNodeId: String, sessionId: Long, index: Int, w: WindowSummary) {
-        if (phoneNodeId.isBlank()) return
-        val json = JSONObject()
-            .put("sessionId", sessionId)
-            .put("index", index)
-            .put("hrMean", w.hrMean ?: JSONObject.NULL)
-            .put("edaMean", w.edaMean)
-            .put("accMean", w.accMean)
-            .put("accStd", w.accStd)
-        runCatching {
-            Wearable.getMessageClient(context)
-                .sendMessage(phoneNodeId, WatchProtocol.SENSOR_WINDOW, json.toString().toByteArray(Charsets.UTF_8))
-                .await()
-        }.onFailure { Log.w(TAG, "윈도우 ${index + 1} 요약 폰 전송 실패: ${it.message}") }
-    }
-
-    /** @return HTTP 상태 코드, 연결 실패면 -1 */
-    private fun post(body: JSONObject): Int {
-        val conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 3000
-            readTimeout = 3000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-        }
-        return try {
-            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            if (code != 202) {
-                val err = runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull()
-                Log.w(TAG, "HTTP $code: ${err?.take(300)}")
-            } else {
-                conn.inputStream.close()
-            }
-            code
-        } catch (e: Exception) {
-            Log.w(TAG, "연결 실패: ${e.message}")
-            -1
-        } finally {
-            conn.disconnect()
         }
     }
 }

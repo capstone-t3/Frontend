@@ -5,10 +5,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
 private val LightColorScheme = lightColorScheme(
-    primary = Ink,
-    onPrimary = SurfaceWhite,
+    primary = Primary,
+    onPrimary = OnPrimary,
     secondary = TextSecondary,
-    background = SurfaceWhite,
+    background = AppBackground,
     onBackground = Ink,
     surface = SurfaceWhite,
     onSurface = Ink,

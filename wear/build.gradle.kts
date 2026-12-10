@@ -56,5 +56,7 @@ dependencies {
     // 폰 ↔ 워치 통신 (Wearable Data Layer)
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.play.services)
+    // 갤럭시 워치 생체신호(PPG·피부전도·심박) — Samsung Health Sensor SDK. libs/README.md 참고
+    implementation(files("libs/samsung-health-sensor-api.aar"))
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

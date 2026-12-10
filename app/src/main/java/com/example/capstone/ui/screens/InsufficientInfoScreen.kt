@@ -1,15 +1,21 @@
 package com.example.capstone.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -32,6 +38,8 @@ fun InsufficientInfoScreen(
     withheldReason: String? = null,
     /** 맞춤 후보가 없어도 바로 할 수 있는 기본 대응 */
     basicSupport: BasicSupport? = null,
+    /** 서버가 보호자에게 되묻는 질문. "정보 더 입력하기"에서 이 질문에 답하면 후보를 다시 만든다 */
+    questions: List<String> = emptyList(),
     onBack: () -> Unit,
     onAddMoreInfo: () -> Unit,
     onSaveAndClose: () -> Unit,
@@ -65,7 +73,24 @@ fun InsufficientInfoScreen(
             style = AppType.bodySecondary,
             textAlign = TextAlign.Center,
         )
+        if (questions.isNotEmpty()) QuestionCard(questions)
         if (basicSupport != null) BasicSupportCard(basicSupport)
+    }
+}
+
+/** 보호자가 "정보 더 입력하기"에서 답하면 되는 질문 */
+@Composable
+private fun QuestionCard(questions: List<String>) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(SurfaceMuted)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("이 질문에 답해 주시면 다시 찾아볼게요", style = AppType.captionMedium)
+        questions.forEach { Text(it, style = AppType.sectionTitle) }
     }
 }
 
@@ -109,5 +134,11 @@ fun GuidanceFailedScreen(
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun InsufficientInfoScreenPreview() {
-    CapstoneTheme { InsufficientInfoScreen(onBack = {}, onAddMoreInfo = {}, onSaveAndClose = {}) }
+    CapstoneTheme {
+        InsufficientInfoScreen(
+            withheldReason = "첫 대응을 고르는 데 필요한 상황을 확인해 주세요.",
+            questions = listOf("성우가 무엇을 원해서 화가 났나요?"),
+            onBack = {}, onAddMoreInfo = {}, onSaveAndClose = {},
+        )
+    }
 }

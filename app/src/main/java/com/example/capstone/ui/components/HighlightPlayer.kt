@@ -41,6 +41,8 @@ import com.example.capstone.model.AudioHighlight
 import com.example.capstone.ui.theme.AppType
 import com.example.capstone.ui.theme.BorderGray
 import com.example.capstone.ui.theme.Ink
+import com.example.capstone.ui.theme.Primary
+import com.example.capstone.ui.theme.Accent
 import com.example.capstone.ui.theme.SurfaceMuted
 import com.example.capstone.ui.theme.SurfaceWhite
 import com.example.capstone.ui.theme.TextSecondary
@@ -159,8 +161,8 @@ fun HighlightPlayerCard(
                 LinearProgressIndicator(
                     progress = { progressMs.toFloat() / lengthMs },
                     modifier = Modifier.fillMaxWidth().height(4.dp),
-                    color = Ink,
-                    trackColor = BorderGray,
+                    color = Accent,
+                    trackColor = SurfaceWhite,
                     drawStopIndicator = {},
                 )
                 Text(
@@ -204,7 +206,7 @@ private fun PlayPauseButton(isPlaying: Boolean, enabled: Boolean, onClick: () ->
         Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(if (enabled) Ink else BorderGray)
+            .background(if (enabled) Primary else BorderGray)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = if (isPlaying) "일시정지" else "재생" },
         contentAlignment = Alignment.Center,
@@ -213,8 +215,8 @@ private fun PlayPauseButton(isPlaying: Boolean, enabled: Boolean, onClick: () ->
             if (isPlaying) {
                 val bar = size.width * 0.32f
                 val r = CornerRadius(2.dp.toPx())
-                drawRoundRect(SurfaceWhite, Offset(size.width * 0.08f, 0f), Size(bar, size.height), r)
-                drawRoundRect(SurfaceWhite, Offset(size.width * 0.6f, 0f), Size(bar, size.height), r)
+                drawRoundRect(Ink, Offset(size.width * 0.08f, 0f), Size(bar, size.height), r)
+                drawRoundRect(Ink, Offset(size.width * 0.6f, 0f), Size(bar, size.height), r)
             } else {
                 val path = Path().apply {
                     moveTo(size.width * 0.15f, 0f)
@@ -222,7 +224,7 @@ private fun PlayPauseButton(isPlaying: Boolean, enabled: Boolean, onClick: () ->
                     lineTo(size.width * 0.15f, size.height)
                     close()
                 }
-                drawPath(path, SurfaceWhite)
+                drawPath(path, Ink)
             }
         }
     }

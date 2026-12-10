@@ -7,5 +7,5 @@ package com.example.capstone.debug
  * 실제 시연 전에는 false 로.
  */
 object PhoneMicTest {
-    const val ENABLED = true
+    const val ENABLED = false
 }

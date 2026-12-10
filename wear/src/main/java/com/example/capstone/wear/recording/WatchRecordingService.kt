@@ -14,6 +14,7 @@ import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -22,6 +23,7 @@ import androidx.core.content.ContextCompat
 import com.example.capstone.wear.MainActivity
 import com.example.capstone.wear.link.WatchProtocol
 import com.example.capstone.wear.link.WatchSessionState
+import com.example.capstone.wear.sensor.GalaxySensorStreamer
 import com.example.capstone.wear.sensor.WatchSensorReplay
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +51,7 @@ class WatchRecordingService : Service() {
     private var ring: PcmRingBuffer? = null
     private var audioRecord: AudioRecord? = null
     private val pendingCaptures = mutableMapOf<Long, Job>()
-    /** 관찰 중 생체신호 전송 (데모: WESAD 재생) */
+    /** 관찰 중 생체신호 전송 (갤럭시 워치 실제 센서, 디버그 옵션: WESAD 재생) */
     private var sensorJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -98,7 +100,7 @@ class WatchRecordingService : Service() {
                 this,
                 NOTIFICATION_ID,
                 buildRecordingNotification(),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                foregroundTypes(),
             )
             instanceRunning = true
             WatchSessionState.setNeedsAppOpen(false)
@@ -111,6 +113,15 @@ class WatchRecordingService : Service() {
             stopSelf()
             false
         }
+    }
+
+    /** 마이크 + (신체 센서 권한이 있으면) 건강 센서. 권한 없이 HEALTH 를 넣으면 startForeground 가 실패한다 */
+    private fun foregroundTypes(): Int {
+        var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        if (Build.VERSION.SDK_INT >= 34 && !WatchSensorReplay.ENABLED && GalaxySensorStreamer.hasPermissions(this)) {
+            types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+        }
+        return types
     }
 
     @SuppressLint("MissingPermission") // goForeground() 에서 확인함
@@ -136,7 +147,9 @@ class WatchRecordingService : Service() {
         Log.i(TAG, "녹음 시작 (session=${WatchSessionState.session.value?.sessionId})")
 
         // [디버그·에뮬레이터] DemoAudio.USE_TEST_AUDIO 면 PC 마이크 대신 테스트 대화 음성을 넣음
-        val demo = if (DemoAudio.enabled) DemoAudio.load(this, SAMPLE_RATE) else null
+        // m4a 디코딩은 에뮬레이터에서 10초 넘게 걸려서 메인 스레드를 막지 않게 따로 읽고, 준비되면 그때부터 덮어쓴다
+        demo.set(null)
+        if (DemoAudio.enabled) scope.launch { demo.set(DemoAudio.load(this@WatchRecordingService, SAMPLE_RATE)) }
         val sessionStartedAt = WatchSessionState.session.value?.startedAtMs ?: System.currentTimeMillis()
 
         scope.launch {
@@ -153,7 +166,7 @@ class WatchRecordingService : Service() {
                 val n = record.read(chunk, 0, chunk.size)
                 if (n > 0 && pace) {
                     val chunkStart = recordStartWall - sessionStartedAt + samplesRead * 1000 / SAMPLE_RATE
-                    if (demo != null) DemoAudio.overlay(chunk, n, demo, chunkStart, SAMPLE_RATE)
+                    demo.get()?.let { DemoAudio.overlay(chunk, n, it, chunkStart, SAMPLE_RATE) }
                     // [에뮬레이터] 마이크 소리가 들어오는지 5초마다 로그: 그 5초 동안 가장 큰 소리 (peak 0 = 완전 무음)
                     for (i in 0 until n) windowPeak = maxOf(windowPeak, kotlin.math.abs(chunk[i].toInt()))
                     if (samplesRead >= peakLogAt) {
@@ -179,18 +192,26 @@ class WatchRecordingService : Service() {
 
     /** 같은 세션이면 한 번만 시작. 감지되거나 관찰이 끝나면 [stopRecording] 에서 같이 멈춘다 */
     private fun startSensor() {
-        if (!WatchSensorReplay.ENABLED || sensorJob?.isActive == true) return
+        if (sensorJob?.isActive == true) return
         val session = WatchSessionState.session.value ?: return
         sensorJob = scope.launch {
             try {
-                WatchSensorReplay.run(this@WatchRecordingService, session.sessionId, session.startedAtMs, session.phoneNodeId)
+                if (WatchSensorReplay.ENABLED) {
+                    // [디버그 옵션] 에뮬레이터 시연: WESAD 기록 재생
+                    WatchSensorReplay.run(this@WatchRecordingService, session.sessionId, session.startedAtMs, session.phoneNodeId)
+                } else {
+                    GalaxySensorStreamer.run(this@WatchRecordingService, session.sessionId, session.startedAtMs, session.phoneNodeId)
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "생체신호 재생 실패", e)
+                Log.e(TAG, "생체신호 전송 실패", e)
             }
         }
     }
+
+    /** [에뮬레이터 데모] 테스트 대화 음성 (16kHz mono). 감지 후 전송에도 쓰므로 녹음이 끝나도 남겨 둔다 */
+    private val demo = java.util.concurrent.atomic.AtomicReference<ShortArray?>(null)
 
     private fun stopRecording() {
         sensorJob?.cancel()
@@ -224,13 +245,26 @@ class WatchRecordingService : Service() {
     }
 
     private suspend fun sendClip(eventId: Long, session: WatchSessionState.Session, fromMs: Long, toMs: Long) {
+        val dir = File(filesDir, "recordings").apply { mkdirs() }
+        val file = File(dir, "event_$eventId.m4a")
+        // [에뮬레이터 데모] 대화가 녹음 구간 안에 다 들어 있으면, 앞뒤 무음까지 담은 긴 녹음 대신
+        // 대화가 나온 시간만큼 테스트 음성 파일을 그대로 보낸다.
+        // (긴 무음이 붙으면 음성 인식이 앞부분 "화나 화나…"를 자주 엉뚱한 말로 바꿔 상황 요약이 시계 얘기만 나왔다)
+        val demoSamples = demo.get()
+        if (DemoAudio.enabled && demoSamples != null) {
+            val demoStart = session.startedAtMs + DemoAudio.START_MS
+            val demoEnd = demoStart + demoSamples.size * 1000L / SAMPLE_RATE
+            if (demoStart >= fromMs && demoEnd <= toMs && DemoAudio.copyAssetTo(this, file)) {
+                Log.i(TAG, "event $eventId: 데모 음성 파일 그대로 전송 (${(demoEnd - demoStart) / 1000}초)")
+                sendFile(eventId, session, file, demoStart, demoEnd)
+                return
+            }
+        }
         val clip = ring?.slice(fromMs, toMs)
         if (clip == null || clip.samples.isEmpty()) {
             Log.w(TAG, "event $eventId: 녹음된 구간이 없어요")
             return
         }
-        val dir = File(filesDir, "recordings").apply { mkdirs() }
-        val file = File(dir, "event_$eventId.m4a")
         try {
             AacWriter.write(file, clip.samples, SAMPLE_RATE)
             Log.i(TAG, "event $eventId: ${clip.samples.size / SAMPLE_RATE}초 → m4a ${file.length() / 1024}KB")
@@ -239,8 +273,12 @@ class WatchRecordingService : Service() {
             file.delete()
             return
         }
+        sendFile(eventId, session, file, clip.startMs, clip.endMs)
+    }
+
+    private suspend fun sendFile(eventId: Long, session: WatchSessionState.Session, file: File, startMs: Long, endMs: Long) {
         val client = Wearable.getChannelClient(this)
-        val path = WatchProtocol.audioPath(eventId, session.sessionId, clip.startMs, clip.endMs)
+        val path = WatchProtocol.audioPath(eventId, session.sessionId, startMs, endMs)
         try {
             repeat(SEND_RETRIES) { attempt ->
                 try {

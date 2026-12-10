@@ -38,10 +38,14 @@ import com.example.capstone.ui.theme.SurfaceMuted
 import com.example.capstone.ui.theme.SurfaceWhite
 import com.example.capstone.ui.theme.TextPlaceholder
 import com.example.capstone.ui.theme.TextSecondary
+import com.example.capstone.ui.theme.Primary
+import com.example.capstone.ui.theme.OnPrimary
+import com.example.capstone.ui.theme.BorderStrong
+import com.example.capstone.ui.theme.AppBackground
 
 private val ButtonShape = RoundedCornerShape(12.dp)
 
-/** Button/primary: 검정 배경, 높이 52 */
+/** Button/primary: 노란 배경 + 갈색 글자, 높이 52 */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -55,15 +59,15 @@ fun PrimaryButton(
             .height(52.dp)
             .alpha(if (enabled) 1f else 0.3f)
             .clip(ButtonShape)
-            .background(Ink)
+            .background(Primary)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = AppType.button.copy(color = SurfaceWhite))
+        Text(text, style = AppType.button.copy(color = OnPrimary))
     }
 }
 
-/** Button/secondary: 흰 배경 + 검정 테두리, 높이 52 */
+/** Button/secondary: 배경 없음 + 진한 갈색 테두리, 높이 52 */
 @Composable
 fun SecondaryButton(
     text: String,
@@ -77,7 +81,7 @@ fun SecondaryButton(
             .height(52.dp)
             .alpha(if (enabled) 1f else 0.3f)
             .clip(ButtonShape)
-            .border(1.dp, Ink, ButtonShape)
+            .border(1.dp, BorderStrong, ButtonShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -98,19 +102,19 @@ fun SpeakButton(
             .fillMaxWidth()
             .height(56.dp)
             .clip(shape)
-            .background(if (isListening) Ink else SurfaceWhite)
-            .border(1.dp, Ink, shape)
+            .background(if (isListening) Primary else AppBackground)
+            .border(1.dp, BorderStrong, shape)
             .clickable(role = Role.Button, onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val color = if (isListening) SurfaceWhite else Ink
+        val color = Ink
         Text("🎤", style = AppType.body.copy(fontSize = 20.sp, color = color))
         Text(if (isListening) "말하기 멈추기" else "말하기", style = AppType.button.copy(color = color))
     }
 }
 
-/** Chip: 선택 시 검정 배경/흰 글자, 미선택 시 흰 배경/회색 테두리 */
+/** Chip: 선택 시 노란 배경, 미선택 시 흰 배경/연노랑 테두리 */
 @Composable
 fun AppChip(
     label: String,
@@ -120,10 +124,10 @@ fun AppChip(
 ) {
     val shape = RoundedCornerShape(20.dp)
     var m = modifier.clip(shape)
-    m = if (selected) m.background(Ink) else m.background(SurfaceWhite).border(1.dp, BorderGray, shape)
+    m = if (selected) m.background(Primary) else m.background(SurfaceWhite).border(1.dp, BorderGray, shape)
     if (onClick != null) m = m.clickable(role = Role.Checkbox, onClick = onClick)
     Box(m.padding(horizontal = 14.dp, vertical = 8.dp)) {
-        Text(label, style = AppType.body.copy(color = if (selected) SurfaceWhite else Ink))
+        Text(label, style = AppType.body.copy(color = Ink))
     }
 }
 
@@ -151,7 +155,7 @@ fun ChipFlow(
     }
 }
 
-/** ResultTag: 작은 둥근 태그 (긍정=초록, 중립=회색) */
+/** ResultTag: 작은 둥근 태그 (긍정=초록, 중립=연노랑) */
 @Composable
 fun ResultTag(text: String, tone: TagTone, modifier: Modifier = Modifier) {
     val (bg, fg) = when (tone) {
@@ -230,7 +234,7 @@ fun AppTextField(
     )
 }
 
-/** 회색 배경 정보 카드 (AI 요약, 상황 요약, 말하기 예시 등) */
+/** 연노랑 배경 정보 카드 (AI 요약, 상황 요약, 말하기 예시 등) */
 @Composable
 fun InfoCard(
     label: String,

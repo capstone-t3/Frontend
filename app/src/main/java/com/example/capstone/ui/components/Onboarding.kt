@@ -35,20 +35,22 @@ import com.example.capstone.ui.theme.SurfaceMuted
 import com.example.capstone.ui.theme.SurfaceWhite
 import com.example.capstone.ui.theme.TextDisabled
 import com.example.capstone.ui.theme.TextSecondary
+import com.example.capstone.ui.theme.Primary
+import com.example.capstone.ui.theme.BorderStrong
 
-/** Step: 검정 원 번호(22) + 설명 */
+/** Step: 노란 원 번호(22) + 설명 */
 @Composable
 fun NumberedStep(number: Int, text: String, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
             Modifier
                 .size(22.dp)
-                .background(Ink, CircleShape),
+                .background(Primary, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 number.toString(),
-                style = AppType.caption.copy(color = SurfaceWhite, fontWeight = FontWeight.Bold),
+                style = AppType.caption.copy(color = Ink, fontWeight = FontWeight.Bold),
             )
         }
         Text(text, style = AppType.body, modifier = Modifier.weight(1f))
@@ -77,12 +79,12 @@ fun ConsentCheckRow(
             Modifier
                 .size(22.dp)
                 .clip(boxShape)
-                .background(if (checked) Ink else SurfaceWhite)
-                .border(1.dp, if (checked) Ink else BorderGray, boxShape),
+                .background(if (checked) Primary else SurfaceWhite)
+                .border(1.dp, if (checked) BorderStrong else BorderGray, boxShape),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
-                Text("✓", style = AppType.body.copy(color = SurfaceWhite, fontWeight = FontWeight.Bold))
+                Text("✓", style = AppType.body.copy(color = Ink, fontWeight = FontWeight.Bold))
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -151,7 +153,7 @@ fun StatusRow(label: String, value: StatusValue) {
     }
 }
 
-/** Button/disabled: 회색 배경 + 회색 글자 (누를 수 없음) */
+/** Button/disabled: 연노랑 배경 + 흐린 글자 (누를 수 없음) */
 @Composable
 fun DisabledButton(text: String, modifier: Modifier = Modifier) {
     Box(

@@ -48,7 +48,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** 평소 범위 띠 */
-private val NormalBand = Color(0xFFE6E6E6)
+private val NormalBand = Color(0xFFFFF0BF)
 
 /**
  * 04 확인 요청: 감지 전후 생체신호 변화.
